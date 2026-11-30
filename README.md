@@ -24,11 +24,9 @@
 
 ---
 
-## 🎬 Demo
+##  Demo
 
-> 📹 **Video de demostración:** _(agrega aquí el link de tu video, por ejemplo de YouTube o Google Drive)_
-
-En el video: diagnóstico completo → ¿puedo seguir manejando? → taller recomendado → cita agendada → compra con confirmación → memoria e historial → mantenimiento por kilometraje.
+ **Video de demostración:**
 
 ---
 
