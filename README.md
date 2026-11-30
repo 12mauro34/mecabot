@@ -1,6 +1,38 @@
+<div align="center">
+
+<img src="docs/assets/mecabot-logo.svg" alt="MecaBot" width="420">
+
 # MecaBot – Agente mecánico automotriz con razonamiento y herramientas
 
-## Descripción del agente
+### Tu mecánico de confianza con IA: escanea el carro, razona qué tiene, compara precios, agenda al taller y recuerda todo.
+
+<a href="docs/assets/mecabot-terminal.svg"><img src="docs/assets/mecabot-terminal.svg" alt="MecaBot en la terminal" width="820"></a>
+
+**Escáner OBD-II · Diagnóstico con semáforo · Precios en 2 tiendas · Compras y citas con confirmación · Memoria del carro**
+
+**[Demo en video](#-demo)** · **[Guía rápida](#-guía-rápida-de-uso)** · **[Herramientas](#-descripción-de-herramientas)** · **[Diagrama de flujo](#-diagrama-de-flujo-general)**
+
+![Python](https://img.shields.io/badge/Python-3.10+-3776AB?style=flat-square&logo=python&logoColor=white)
+![Ollama](https://img.shields.io/badge/LLM-Ollama%20qwen2.5%3A7b-000000?style=flat-square&logo=ollama&logoColor=white)
+![Claude](https://img.shields.io/badge/opcional-Claude%20API-D97757?style=flat-square&logo=anthropic&logoColor=white)
+![Flask](https://img.shields.io/badge/API%20REST-Flask-000000?style=flat-square&logo=flask&logoColor=white)
+![eBay](https://img.shields.io/badge/eBay-Browse%20API-E53238?style=flat-square&logo=ebay&logoColor=white)
+![SQLite](https://img.shields.io/badge/memoria-SQLite-003B57?style=flat-square&logo=sqlite&logoColor=white)
+[![Licencia MIT](https://img.shields.io/badge/licencia-MIT-green?style=flat-square)](LICENSE)
+
+</div>
+
+---
+
+## 🎬 Demo
+
+> 📹 **Video de demostración:** _(agrega aquí el link de tu video, por ejemplo de YouTube o Google Drive)_
+
+En el video: diagnóstico completo → ¿puedo seguir manejando? → taller recomendado → cita agendada → compra con confirmación → memoria e historial → mantenimiento por kilometraje.
+
+---
+
+## 🚗 Descripción del agente
 
 **MecaBot** es un agente de inteligencia artificial que funciona como un mecánico de confianza. Lee las fallas del carro con un **escáner OBD-II** (simulado), **razona** qué tiene, qué tan grave es y si lo puedes arreglar tú o necesitas un mecánico. Con eso:
 
@@ -32,7 +64,7 @@ El cerebro es un LLM (**Ollama** con `qwen2.5:7b`, gratis y local, u opcionalmen
 | APIs | `tienda_api.py`, `tiendas.py` | RefaccionesMX (REST propia), eBay, Frankfurter, Ollama |
 | Salida | terminal | Diagnóstico, recomendación, precios, pedidos y citas |
 
-## Descripción de herramientas
+## 🧰 Descripción de herramientas
 
 | Herramienta | Qué hace |
 |---|---|
@@ -61,7 +93,7 @@ El cerebro es un LLM (**Ollama** con `qwen2.5:7b`, gratis y local, u opcionalmen
 | **Frankfurter** | Tipo de cambio USD → MXN | No |
 | **Claude API** (opcional) | Cerebro alternativo en la nube | Sí |
 
-## Diagrama de flujo general
+## 🔀 Diagrama de flujo general
 
 ```mermaid
 flowchart TD
@@ -90,7 +122,7 @@ flowchart TD
     O --> U
 ```
 
-## Guía rápida de uso
+## ⚡ Guía rápida de uso
 
 ### 1. Instalar
 
@@ -160,11 +192,13 @@ Con el agente abierto, entra a:
 - http://127.0.0.1:5050/api/pedidos
 - http://127.0.0.1:5050/api/citas
 
-## Estructura del proyecto
+## 📁 Estructura del proyecto
 
 ```
 agente/
 ├── README.md
+├── LICENSE
+├── docs/assets/          # logo y captura de la terminal
 └── agente_carro/
     ├── agente.py            # punto de entrada, instrucciones del agente y modo Claude
     ├── cerebro_ollama.py    # ciclo del agente con Ollama, verificador y doble chequeo
@@ -179,6 +213,10 @@ agente/
     └── requirements.txt
 ```
 
-## Pasar a un escáner real
+## 🔌 Pasar a un escáner real
 
 Con un adaptador ELM327 y `pip install obd` se puede crear una clase `EscanerReal` con los mismos métodos que `EscanerSimulado` (`leer_codigos`, `leer_datos_en_vivo`, `borrar_codigos`), sin cambiar el resto del agente.
+
+## 📄 Licencia
+
+[MIT](LICENSE) © 2026 Mauro Rodriguez
