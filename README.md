@@ -10,7 +10,7 @@
 
 **Escáner OBD-II · Diagnóstico con semáforo · Precios en 2 tiendas · Compras y citas con confirmación · Memoria del carro**
 
-**[Demo en video](#-demo)** · **[Guía rápida](#-guía-rápida-de-uso)** · **[Herramientas](#-descripción-de-herramientas)** · **[Diagrama de flujo](#-diagrama-de-flujo-general)**
+**[Demo en video](#-demo)** · **[Guía rápida](#guía-rápida-de-uso)** · **[Herramientas](#descripción-de-herramientas)** · **[Diagrama de flujo](#diagrama-de-flujo-general)**
 
 ![Python](https://img.shields.io/badge/Python-3.10+-3776AB?style=flat-square&logo=python&logoColor=white)
 ![Ollama](https://img.shields.io/badge/LLM-Ollama%20qwen2.5%3A7b-000000?style=flat-square&logo=ollama&logoColor=white)
@@ -32,7 +32,7 @@ En el video: diagnóstico completo → ¿puedo seguir manejando? → taller reco
 
 ---
 
-##  Descripción del agente
+## Descripción del agente
 
 **MecaBot** es un agente de inteligencia artificial que funciona como un mecánico de confianza. Lee las fallas del carro con un **escáner OBD-II** (simulado), **razona** qué tiene, qué tan grave es y si lo puedes arreglar tú o necesitas un mecánico. Con eso:
 
@@ -64,7 +64,7 @@ El cerebro es un LLM (**Ollama** con `qwen2.5:7b`, gratis y local, u opcionalmen
 | APIs | `tienda_api.py`, `tiendas.py` | RefaccionesMX (REST propia), eBay, Frankfurter, Ollama |
 | Salida | terminal | Diagnóstico, recomendación, precios, pedidos y citas |
 
-##  Descripción de herramientas
+## Descripción de herramientas
 
 | Herramienta | Qué hace |
 |---|---|
@@ -122,7 +122,7 @@ flowchart TD
     O --> U
 ```
 
-##  Guía rápida de uso
+## Guía rápida de uso
 
 ### 1. Instalar
 
@@ -213,10 +213,10 @@ agente/
     └── requirements.txt
 ```
 
-##  Pasar a un escáner real
+## Pasar a un escáner real
 
 Con un adaptador ELM327 y `pip install obd` se puede crear una clase `EscanerReal` con los mismos métodos que `EscanerSimulado` (`leer_codigos`, `leer_datos_en_vivo`, `borrar_codigos`), sin cambiar el resto del agente.
 
-##  Licencia
+## Licencia
 
 [MIT](LICENSE) © 2026 Mauro Rodriguez
