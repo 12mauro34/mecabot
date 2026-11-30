@@ -1,0 +1,322 @@
+"""
+CEREBRO con Ollama: un LLM que corre en tu computadora (gratis, sin internet).
+
+Ollama funciona como un servidor/API local en http://localhost:11434.
+La libreria `ollama` le manda peticiones HTTP a esa direccion.
+
+Modelo (descargalo una vez desde la terminal):
+    ollama pull qwen2.5:7b
+"""
+
+import ast
+import json
+import re
+
+MODELO = "qwen2.5:7b"  # cambialo por "qwen3:8b" si lo descargas: usa mejor las herramientas
+MAX_PASOS = 20         # tope de herramientas por pregunta (los modelos chicos a veces se ciclan)
+OPCIONES = {
+    "temperature": 0.2,  # menos "creativo" = usa mejor las herramientas
+    "num_ctx": 16384,    # memoria de la conversacion (el default de Ollama es chico)
+}
+
+# VERIFICADOR: los modelos chicos a veces contestan "de memoria" sin usar la herramienta.
+# Si el usuario pide algo y no se uso la herramienta, el agente obliga al modelo a usarla.
+VERIFICACIONES = [
+    # (patron en lo que pide el usuario, herramienta que debio usar)
+    (r"\btengo (un|una)\b.*\b(19|20)\d\d\b", "registrar_vehiculo"),
+    (r"escane|diagn|qu[eé] (tiene|le pasa)|c[oó]digo|check engine|falla", "leer_escaner"),
+    (r"precio|\bcuest[ae]n?\b|\bcosto\b|cu\w*nto (sale|salen)|d[oó]nde (compro|comprar)", "buscar_precios"),
+    (r"aceite", "revisar_aceite"),
+    (r"historial|qu[eé] le (he|hemos) (hecho|arreglado)|reparaciones", "ver_historial"),
+    (r"\bc[oó]mpra(la|lo|las|los|me|r)?\b|p[ií]de(la|lo|las|los)|\bpedido\b", "comprar_pieza"),
+    (r"(ya |hoy )?(cambi[eé]|repar[eé]|arregl[eé]|instal[eé]|me (cambiaron|repararon|arreglaron))\b"
+     r"(?!.{0,30}aceite)", "registrar_reparacion"),
+    (r"(ya |hoy )?(cambi[eé]|me cambiaron|hice el cambio de).{0,30}aceite", "registrar_cambio_aceite"),
+    (r"mec[aá]nico|taller", "buscar_talleres"),
+    (r"\bcita\b|ag[eé]nda", "agendar_cita"),
+    (r"seguir manejando|puedo manejar|urgente|peligro", "evaluar_urgencia"),
+    (r"mantenimiento|servicio|qu[eé] le toca", "revisar_mantenimiento"),
+    (r"mantenimiento|qu[eé] le toca", "revisar_aceite"),
+]
+
+# Si ya se uso la primera, ya no se exige la segunda (ej. si ya agendo, no hace falta volver a buscar talleres)
+YA_CUBIERTO_POR = {"buscar_talleres": "agendar_cita", "buscar_precios": "comprar_pieza"}
+
+# Pista extra para el modelo cuando el verificador lo corrige
+PISTAS = {
+    "comprar_pieza": "La herramienta comprar_pieza YA le pide confirmacion al usuario; llamala directamente.",
+    "agendar_cita": "La herramienta agendar_cita YA le pide confirmacion al usuario; usa un taller_id y un "
+                    "horario que vengan de buscar_talleres.",
+    "registrar_reparacion": "Guarda la reparacion con los km y el costo que dijo el usuario.",
+    "registrar_vehiculo": "El usuario dijo que carro tiene: guardalo PRIMERO (marca, modelo, anio, km) y "
+                          "despues repite lo que haga falta (por ejemplo buscar_precios) con el carro correcto.",
+}
+
+
+# El modelo a veces ANUNCIA lo que va a hacer ("Buscando precios...") pero no llama la herramienta
+ANUNCIO = re.compile(r"^\W*(perfecto,? )?(buscando|revisando|consultando|voy a|vamos a|procederemos|"
+                     r"un momento|d[eé]jame)|\.\.\.\s*$", re.I)
+
+
+def _argumentos_forzados(nombre: str, texto_usuario: str, schema: dict) -> dict | None:
+    """Si el modelo se niega a usar una herramienta, el agente la ejecuta solo, cuando sabe los argumentos."""
+    if not schema.get("required"):
+        return {}
+    if nombre == "buscar_precios":
+        from herramientas import pieza_mencionada
+        pieza = pieza_mencionada(texto_usuario)
+        return {"pieza": pieza} if pieza else None
+    if nombre == "comprar_pieza":  # sin tienda = la mas barata; la herramienta igual pide confirmacion
+        from herramientas import pieza_mencionada
+        pieza = pieza_mencionada(texto_usuario)
+        return {"pieza": pieza, "tienda": ""} if pieza else None
+    return None
+
+
+def _herramienta_faltante(texto_usuario: str, usadas: set[str], avisos: set[str]) -> str | None:
+    for patron, herramienta in VERIFICACIONES:
+        if herramienta in usadas or herramienta in avisos or YA_CUBIERTO_POR.get(herramienta) in usadas:
+            continue
+        if re.search(patron, texto_usuario, re.I):
+            return herramienta
+    return None
+
+
+# PERMISOS: las herramientas que GUARDAN cosas en memoria solo se usan si el usuario lo dijo.
+# Asi el modelo no inventa reparaciones ni cambios de aceite.
+PERMISOS = {
+    "registrar_cambio_aceite": r"(cambi[eé]|me cambiaron|hice el cambio de).{0,30}aceite|aceite.{0,30}(cambi[eé]|puse)",
+    "registrar_reparacion": r"\b(ya )?(cambi[eé]|repar[eé]|arregl[eé]|puse|instal[eé]|me (cambiaron|repararon|arreglaron))",
+    "borrar_codigos": r"borra|apaga|quita",
+    "comprar_pieza": r"\bc[oó]mpra|p[ií]de|ordena|\bpedido\b",
+}
+
+
+def _permitida(nombre: str, textos_usuario: list[str]) -> bool:
+    patron = PERMISOS.get(nombre)
+    return patron is None or any(re.search(patron, t, re.I) for t in textos_usuario)
+
+
+def _herramientas_ollama(definiciones: list[dict]) -> list[dict]:
+    """Convierte nuestras definiciones al formato que entiende Ollama."""
+    return [{"type": "function",
+             "function": {"name": d["name"], "description": d["description"],
+                          "parameters": d["input_schema"]}}
+            for d in definiciones]
+
+
+def _corregir_tipos(argumentos: dict, schema: dict) -> dict:
+    """Los modelos chicos a veces mandan "85,000" (texto) en vez de 85000 (numero)."""
+    limpios = {}
+    for nombre, valor in (argumentos or {}).items():
+        if nombre not in schema["properties"]:
+            continue  # ignora argumentos inventados
+        tipo = schema["properties"][nombre].get("type")
+        try:
+            if tipo == "number" and not isinstance(valor, (int, float)):
+                valor = float(str(valor).replace("$", "").replace(",", "").replace("km", ""))
+            elif tipo == "integer" and not isinstance(valor, int):
+                valor = int(float(str(valor).replace(",", "").replace("km", "")))
+            elif tipo == "string" and not isinstance(valor, str):
+                valor = "" if valor is None else str(valor)
+            elif tipo == "array" and not isinstance(valor, list):
+                valor = list(ast.literal_eval(str(valor))) if str(valor).startswith("[") else [valor]
+        except (ValueError, SyntaxError):
+            pass  # que la herramienta marque el error y el modelo lo corrija
+        limpios[nombre] = valor
+    for nombre in schema.get("required", []):  # campos de texto opcionales que el modelo omitio
+        if nombre not in limpios:
+            tipo = schema["properties"][nombre].get("type")
+            if tipo == "string":
+                limpios[nombre] = ""
+            elif tipo == "number":
+                limpios[nombre] = 0
+    return limpios
+
+
+def _herramienta_por_argumentos(argumentos: dict, schemas: dict[str, dict]) -> str | None:
+    """Adivina que herramienta quiso usar el modelo viendo solo los argumentos.
+    Ej. {"pieza": "bujias", "tienda": "eBay"} -> comprar_pieza."""
+    claves = set(argumentos)
+    candidatas = []
+    for nombre, schema in schemas.items():
+        propiedades = set(schema["properties"])
+        faltan = propiedades - claves
+        # todas las claves deben existir en la herramienta; solo pueden faltar campos de texto
+        if claves and claves <= propiedades and all(schema["properties"][f].get("type") == "string" for f in faltan):
+            candidatas.append((len(faltan), nombre))
+    candidatas.sort()
+    if not candidatas or (len(candidatas) > 1 and candidatas[0][0] == candidatas[1][0]):
+        return None  # ninguna o empate: mejor no adivinar
+    return candidatas[0][1]
+
+
+def _llamadas_en_texto(contenido: str, schemas: dict[str, dict]) -> list[tuple[str, dict]]:
+    """A veces el modelo ESCRIBE la llamada como texto (a veces en un bloque ```json) en vez de ejecutarla:
+        {"name": "buscar_precios", "arguments": {"pieza": "bujias"}}   o solo   {"pieza": "bujias"}
+    Aqui la detectamos para ejecutarla de todos modos."""
+    llamadas = []
+    decodificador = json.JSONDecoder()
+    texto = contenido or ""
+    i = texto.find("{")
+    while i != -1:
+        try:
+            datos, fin = decodificador.raw_decode(texto, i)
+        except json.JSONDecodeError:
+            i = texto.find("{", i + 1)
+            continue
+        if isinstance(datos, dict):
+            if datos.get("name") in schemas:
+                llamadas.append((datos["name"], datos.get("arguments") or {}))
+            else:
+                nombre = _herramienta_por_argumentos(datos, schemas)
+                if nombre:
+                    llamadas.append((nombre, datos))
+        i = texto.find("{", fin)
+    return llamadas
+
+
+# Si el usuario solo dice "si", lo que acepta es la ultima pregunta del agente
+AFIRMACION = re.compile(r"^\W*(s[ií]?|ok|va|dale|claro|sale|adelante|hazlo|yes|por ?favor|de acuerdo)\b", re.I)
+
+
+def _texto_a_verificar(texto: str, ultima_respuesta: str) -> str:
+    preguntas = re.findall(r"¿[^¿?]*\?", ultima_respuesta or "")
+    if AFIRMACION.search(texto) and len(texto) < 40 and preguntas:
+        return f"{texto}\n{preguntas[-1]}"  # solo la ultima pregunta, no todo lo que dijo antes
+    return texto
+
+
+def modo_ollama(herramientas, definiciones: list[dict], instrucciones: str) -> None:
+    import ollama
+
+    try:
+        disponibles = {m.model for m in ollama.list().models}
+    except ConnectionError:
+        raise SystemExit("No encuentro Ollama. Abrelo (icono de la llama junto al reloj) y vuelve a intentar.")
+    if not any(m.startswith(MODELO) for m in disponibles):
+        raise SystemExit(f"Falta el modelo. Corre en la terminal:  ollama pull {MODELO}")
+
+    tools = _herramientas_ollama(definiciones)
+    schemas = {d["name"]: d["input_schema"] for d in definiciones}
+    mensajes = [{"role": "system", "content": instrucciones}]
+
+    print(f"Cerebro: Ollama ({MODELO}) en tu computadora.")
+    print("Escribe tu pregunta (o 'salir'). Ejemplos:")
+    print("  - tengo un Nissan Versa 2018 con 85,000 km, escanea mi carro y dime que tiene")
+    print("  - cuanto cuestan las bujias y donde estan mas baratas?")
+    print("  - me toca cambio de aceite?\n")
+
+    ultima_respuesta = ""
+    while True:
+        try:
+            texto = input("Tu: ").strip().lstrip("﻿")
+        except (EOFError, KeyboardInterrupt):
+            break
+        if texto.lower() in ("salir", "exit", "q"):
+            break
+        if not texto:
+            continue
+
+        # Contexto para que el modelo no invente datos del carro
+        carro = herramientas.memoria.vehiculo()
+        contexto = (f"(Carro guardado en memoria: {carro['marca']} {carro['modelo']} {carro['anio']}, "
+                    f"{carro['km']} km)" if carro else "(No hay carro guardado en memoria todavia)")
+        mensajes.append({"role": "user", "content": f"{texto}\n\n{contexto}"})
+        verificar = _texto_a_verificar(texto, ultima_respuesta)  # "si" -> acepta la ultima pregunta
+
+        usadas: set[str] = set()
+        avisos: set[str] = set()
+        herramientas.nuevo_turno()
+        rondas_chequeo = 0
+        anuncio_avisado = False
+
+        # Ciclo del agente: pensar -> usar herramienta -> observar -> repetir
+        for _ in range(MAX_PASOS):
+            respuesta = ollama.chat(model=MODELO, messages=mensajes, tools=tools, options=OPCIONES)
+            mensaje = respuesta.message
+
+            if mensaje.tool_calls:
+                llamadas = [(c.function.name, c.function.arguments) for c in mensaje.tool_calls]
+            else:
+                llamadas = _llamadas_en_texto(mensaje.content, schemas)
+            mensajes.append(mensaje)
+
+            if not llamadas:
+                # Dijo "Buscando..." pero no llamo nada: se borra ese mensaje y se le pide que la llame
+                if ANUNCIO.search(mensaje.content or "") and not anuncio_avisado:
+                    anuncio_avisado = True
+                    mensajes.pop()
+                    print("  [verificador] el modelo dijo que lo haria pero no uso la herramienta")
+                    mensajes.append({"role": "user", "content":
+                                     "(Aviso del sistema: no escribas que lo vas a hacer; llama la herramienta "
+                                     "ahora y despues contesta con los resultados.)"})
+                    continue
+
+                # Ya se le aviso y aun asi no la uso: el agente la ejecuta directamente
+                ignoradas = [h for h in avisos if h not in usadas]
+                forzadas = [(h, _argumentos_forzados(h, verificar, schemas[h])) for h in ignoradas]
+                forzadas = [(h, a) for h, a in forzadas if a is not None]
+                if forzadas:
+                    mensajes.pop()  # se descarta la respuesta sin datos
+                    for h, _ in forzadas:
+                        print(f"  [verificador] el modelo ignoro el aviso; el agente ejecuta {h} directamente")
+                    mensajes.append({"role": "assistant", "content": "", "tool_calls":
+                                     [{"function": {"name": h, "arguments": a}} for h, a in forzadas]})
+                    llamadas = forzadas
+
+            if not llamadas:
+                faltante = _herramienta_faltante(verificar, usadas, avisos)
+                if faltante:  # solo se le avisa una vez por herramienta
+                    avisos.add(faltante)
+                    print(f"  [verificador] el modelo no uso {faltante}; se le pide que la use")
+                    mensajes.append({"role": "user", "content":
+                                     f"(Aviso del sistema: no usaste la herramienta {faltante}. "
+                                     f"Usala ahora; no contestes de memoria. {PISTAS.get(faltante, '')})"})
+                    continue
+
+                # DOBLE CHEQUEO: antes de contestar un diagnostico, revisa que no falte nada
+                pendientes = herramientas.pendientes()
+                textos = [t for t, _, _ in pendientes]
+                if pendientes and 1 <= rondas_chequeo < 3:
+                    # el modelo ya tuvo su oportunidad: el agente completa lo que falta el mismo
+                    rondas_chequeo += 1
+                    mensajes.pop()  # se descarta la respuesta incompleta (podria traer datos inventados)
+                    print(f"  [doble chequeo] el agente completa lo que falto: {'; '.join(textos)}")
+                    llamadas = [(h, a) for _, h, a in pendientes]
+                    mensajes.append({"role": "assistant", "content": "", "tool_calls":
+                                     [{"function": {"name": h, "arguments": a}} for h, a in llamadas]})
+                elif pendientes and rondas_chequeo == 0:
+                    rondas_chequeo += 1
+                    pendientes = textos
+                    print(f"  [doble chequeo] falta: {'; '.join(pendientes)}")
+                    mensajes.append({"role": "user", "content":
+                                     "(Doble chequeo del sistema: antes de contestar te falto usar: "
+                                     + "; ".join(pendientes) + ". Hazlo ahora y luego da la respuesta "
+                                     "completa: que tiene, si puede manejar, que puede arreglar el mismo, "
+                                     "que necesita mecanico (con el taller recomendado) y precios.)"})
+                    continue
+                if not llamadas:
+                    if rondas_chequeo:
+                        print("  [doble chequeo] completo" if not pendientes
+                              else f"  [doble chequeo] quedo pendiente: {'; '.join(textos)}")
+                    print(f"\nMecaBot: {mensaje.content}\n")
+                    ultima_respuesta = mensaje.content or ""
+                    break
+
+            for nombre, argumentos in llamadas:
+                usadas.add(nombre)
+                args = _corregir_tipos(argumentos, schemas.get(nombre, {"properties": {}}))
+                if not _permitida(nombre, [verificar]):
+                    print(f"  [bloqueado] {nombre}: el usuario no pidio eso")
+                    mensajes.append({"role": "tool", "tool_name": nombre, "content":
+                                     "Bloqueado: el usuario no dijo que hiciera eso. No lo inventes."})
+                    continue
+                print(f"  [herramienta] {nombre} {json.dumps(args, ensure_ascii=False)}")
+                try:
+                    resultado = herramientas.ejecutar(nombre, args)
+                except Exception as e:
+                    resultado = f"Error: {e}. Revisa los argumentos e intenta de nuevo."
+                mensajes.append({"role": "tool", "content": resultado, "tool_name": nombre})
+        else:
+            print("\nMecaBot: Me hice bolas con esa pregunta. Intenta decirla mas sencilla.\n")

@@ -1,0 +1,184 @@
+# MecaBot – Agente mecánico automotriz con razonamiento y herramientas
+
+## Descripción del agente
+
+**MecaBot** es un agente de inteligencia artificial que funciona como un mecánico de confianza. Lee las fallas del carro con un **escáner OBD-II** (simulado), **razona** qué tiene, qué tan grave es y si lo puedes arreglar tú o necesitas un mecánico. Con eso:
+
+- busca y compara **precios de piezas** en dos tiendas (una API REST propia y eBay),
+- **compra** la pieza y **agenda cita** con un taller, siempre con tu confirmación,
+- te dice si **puedes seguir manejando**,
+- revisa el **aceite** (qué tipo usar y dónde comprarlo) y el **mantenimiento** que le toca por kilometraje,
+- **recuerda** el carro, las reparaciones, compras y citas en una base de datos.
+
+El cerebro es un LLM (**Ollama** con `qwen2.5:7b`, gratis y local, u opcionalmente **Claude**). El LLM decide en cada paso qué herramienta usar. El código agrega reglas de seguridad para que el modelo no conteste de memoria ni invente datos:
+
+| Mecanismo | Qué hace | Se ve en la terminal como |
+|---|---|---|
+| Verificador | Si pides precios, un taller, una compra, etc. y el modelo no usó la herramienta, lo obliga a usarla. Si aun así no la usa, el agente la ejecuta directamente | `[verificador]` |
+| Doble chequeo | Antes de responder un diagnóstico, revisa que se diagnosticaron todos los códigos, se evaluó la urgencia, se buscaron precios y, si hace falta, un mecánico. Lo que falte, lo completa | `[doble chequeo]` |
+| Permisos | Las herramientas que guardan datos o compran solo corren si el usuario lo pidió | `[bloqueado]` |
+| Humano en el ciclo | Comprar y agendar siempre piden confirmación `(s/n)` | `[?]` |
+| Llamadas a APIs | Cada consulta a una API externa | `[API]` |
+
+### Cómo encaja con el modelo de agente
+
+| Parte del agente | Archivo | Qué es |
+|---|---|---|
+| Entorno | el carro | Escenarios simulados: `sano`, `falla_encendido`, `mezcla_pobre`, `catalizador`, `electrico` |
+| Entradas / sensores | `escaner.py` | Escáner OBD-II: códigos de falla y datos en vivo (RPM, temperatura, voltaje, gasolina) |
+| Memoria | `memoria.py` | SQLite (`memoria_carro.db`): vehículo, reparaciones, cambios de aceite, compras, citas |
+| Razonamiento (LLM) | `cerebro_ollama.py`, `agente.py` | Ollama o Claude, en un ciclo pensar → usar herramienta → observar |
+| Herramientas | `herramientas.py`, `datos.py` | 14 herramientas (ver abajo) |
+| APIs | `tienda_api.py`, `tiendas.py` | RefaccionesMX (REST propia), eBay, Frankfurter, Ollama |
+| Salida | terminal | Diagnóstico, recomendación, precios, pedidos y citas |
+
+## Descripción de herramientas
+
+| Herramienta | Qué hace |
+|---|---|
+| `leer_escaner` | Lee los códigos de falla (DTC) y los datos en vivo del carro |
+| `diagnosticar_codigo` | Explica un código: causas, piezas, gravedad, **dificultad** (fácil / media / taller), especialidad y si es una falla que ya se había reparado |
+| `evaluar_urgencia` | Semáforo verde / amarillo / rojo: **¿puedo seguir manejando?** y en qué orden reparar |
+| `buscar_precios` | Busca la pieza en **RefaccionesMX** y en **eBay** (precio en pesos con el tipo de cambio) y dice cuál conviene |
+| `comprar_pieza` | Hace el pedido en RefaccionesMX (`POST /api/pedidos`) después de que confirmas |
+| `buscar_talleres` | Busca mecánicos por especialidad y **recomienda el mejor** por calificación, precio por hora y distancia, con costo estimado de mano de obra y horarios libres |
+| `agendar_cita` | Agenda con el taller (`POST /api/citas`) después de que confirmas |
+| `revisar_aceite` | Aceite recomendado para tu carro, litros, cuándo toca el cambio y dónde comprar aceite y filtro |
+| `revisar_mantenimiento` | Servicios que tocan según el kilometraje (frenos, filtro de aire, llantas, banda, etc.) |
+| `registrar_vehiculo` | Guarda marca, modelo, año y kilometraje |
+| `registrar_reparacion` | Guarda una reparación que hiciste (km y costo) |
+| `registrar_cambio_aceite` | Guarda un cambio de aceite |
+| `ver_historial` | Muestra todo lo que se le ha hecho al carro: reparaciones, aceite, compras y citas |
+| `borrar_codigos` | Borra los códigos del escáner después de reparar |
+
+### APIs que usa
+
+| API | Para qué | ¿Claves? |
+|---|---|---|
+| **Ollama** (`localhost:11434`) | El LLM que razona y elige herramientas | No |
+| **RefaccionesMX** (`tienda_api.py`, Flask, `localhost:5050`) | API REST propia: piezas, pedidos, talleres y citas. El agente la arranca solo | No |
+| **eBay Browse API** | Precios reales de autopartes con link al producto | Sí, gratis (opcional) |
+| **Frankfurter** | Tipo de cambio USD → MXN | No |
+| **Claude API** (opcional) | Cerebro alternativo en la nube | Sí |
+
+## Diagrama de flujo general
+
+```mermaid
+flowchart TD
+    U([Usuario escribe una pregunta]) --> C[Agente agrega el contexto del carro desde la memoria]
+    C --> L{LLM razona:<br/>¿necesita una herramienta?}
+
+    L -- Sí --> P{¿Tiene permiso?<br/>compras / guardar datos}
+    P -- No --> B[bloqueado] --> L
+    P -- Sí --> H[Ejecuta la herramienta]
+    H --> S[Escáner OBD-II]
+    H --> M[(Memoria SQLite)]
+    H --> A[APIs: RefaccionesMX, eBay, Frankfurter]
+    H --> Q{¿Compra o cita?}
+    Q -- Sí --> CF[Pide confirmación s/n al usuario] --> R
+    Q -- No --> R[Resultado de la herramienta]
+    S --> R
+    M --> R
+    A --> R
+    R --> L
+
+    L -- No, quiere contestar --> V{Verificador:<br/>¿usó las herramientas que pedía la pregunta?}
+    V -- No --> F[Le pide usarla o la ejecuta el agente] --> L
+    V -- Sí --> D{Doble chequeo:<br/>¿diagnóstico completo?<br/>códigos, urgencia, precios, taller}
+    D -- Falta algo --> F
+    D -- Completo --> O([Respuesta: diagnóstico, si puede manejar,<br/>qué arreglar uno mismo, taller y precios])
+    O --> U
+```
+
+## Guía rápida de uso
+
+### 1. Instalar
+
+Necesitas Python 3.10 o más nuevo y [Ollama](https://ollama.com/download).
+
+```powershell
+cd agente_carro
+pip install -r requirements.txt
+ollama pull qwen2.5:7b
+```
+
+### 2. Correr el agente
+
+```powershell
+python agente.py --escenario falla_encendido
+```
+
+Escenarios: `sano`, `falla_encendido`, `mezcla_pobre`, `catalizador`, `electrico`. En [`agente_carro/modelos de carros.md`](agente_carro/modelos%20de%20carros.md) hay 5 carros de ejemplo con el escenario que les queda.
+
+Otras opciones:
+
+```powershell
+python agente.py --sin-ia --escenario electrico
+```
+
+```powershell
+python agente.py --modelo claude --escenario electrico
+```
+
+`--sin-ia` abre un menú sin LLM. `--modelo claude` necesita la variable `ANTHROPIC_API_KEY`.
+
+### 3. Qué preguntarle
+
+Escribe después de `Tu:`:
+
+1. `tengo un Nissan Versa 2018 con 85,000 km, escanea mi carro y dime qué tiene`
+2. `si` (cuando ofrezca buscar un taller)
+3. `agenda una cita con el taller` → confirma con `s`
+4. `¿puedo seguir manejando?`
+5. `cómprame las bujías más baratas` → confirma con `s`
+6. `ya cambié las bujías a los 85,200 km, me costó 900`
+7. `¿qué mantenimiento le toca?`
+8. `¿qué le he hecho a mi carro?`
+
+Escribe `salir` para terminar. La memoria se queda guardada para la próxima vez. Para empezar de cero, borra `agente_carro/memoria_carro.db`.
+
+### 4. Activar eBay (opcional)
+
+1. Crea una cuenta en https://developer.ebay.com y un keyset de **Production**.
+2. En **Alerts & Notifications**, pide la exención de *Marketplace Account Deletion* ("I do not persist eBay data") para que se active el keyset.
+3. En la **misma** ventana de CMD donde vas a correr el agente:
+
+```bat
+set EBAY_CLIENT_ID=tu-app-id
+set EBAY_CLIENT_SECRET=tu-cert-id
+python probar_ebay.py
+```
+
+Sin claves el agente funciona igual, solo con RefaccionesMX. Nunca subas tus claves al repositorio.
+
+### 5. Ver la API REST en el navegador
+
+Con el agente abierto, entra a:
+
+- http://127.0.0.1:5050/api/piezas?q=bujias
+- http://127.0.0.1:5050/api/talleres?especialidad=electrico
+- http://127.0.0.1:5050/api/pedidos
+- http://127.0.0.1:5050/api/citas
+
+## Estructura del proyecto
+
+```
+agente/
+├── README.md
+└── agente_carro/
+    ├── agente.py            # punto de entrada, instrucciones del agente y modo Claude
+    ├── cerebro_ollama.py    # ciclo del agente con Ollama, verificador y doble chequeo
+    ├── herramientas.py      # las 14 herramientas y sus definiciones (JSON Schema)
+    ├── escaner.py           # escáner OBD-II simulado (sensores)
+    ├── memoria.py           # memoria en SQLite
+    ├── datos.py             # códigos OBD, catálogo de piezas, aceites, talleres, mantenimiento
+    ├── tienda_api.py        # API REST RefaccionesMX (Flask)
+    ├── tiendas.py           # clientes de RefaccionesMX, eBay y Frankfurter
+    ├── probar_ebay.py       # prueba rápida de las claves de eBay
+    ├── modelos de carros.md # 5 carros de ejemplo
+    └── requirements.txt
+```
+
+## Pasar a un escáner real
+
+Con un adaptador ELM327 y `pip install obd` se puede crear una clase `EscanerReal` con los mismos métodos que `EscanerSimulado` (`leer_codigos`, `leer_datos_en_vivo`, `borrar_codigos`), sin cambiar el resto del agente.

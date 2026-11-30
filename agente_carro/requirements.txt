@@ -1,0 +1,4 @@
+ollama
+anthropic
+flask
+requests
