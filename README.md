@@ -32,7 +32,7 @@ En el video: diagnóstico completo → ¿puedo seguir manejando? → taller reco
 
 ---
 
-## 🚗 Descripción del agente
+##  Descripción del agente
 
 **MecaBot** es un agente de inteligencia artificial que funciona como un mecánico de confianza. Lee las fallas del carro con un **escáner OBD-II** (simulado), **razona** qué tiene, qué tan grave es y si lo puedes arreglar tú o necesitas un mecánico. Con eso:
 
@@ -64,7 +64,7 @@ El cerebro es un LLM (**Ollama** con `qwen2.5:7b`, gratis y local, u opcionalmen
 | APIs | `tienda_api.py`, `tiendas.py` | RefaccionesMX (REST propia), eBay, Frankfurter, Ollama |
 | Salida | terminal | Diagnóstico, recomendación, precios, pedidos y citas |
 
-## 🧰 Descripción de herramientas
+##  Descripción de herramientas
 
 | Herramienta | Qué hace |
 |---|---|
@@ -93,7 +93,7 @@ El cerebro es un LLM (**Ollama** con `qwen2.5:7b`, gratis y local, u opcionalmen
 | **Frankfurter** | Tipo de cambio USD → MXN | No |
 | **Claude API** (opcional) | Cerebro alternativo en la nube | Sí |
 
-## 🔀 Diagrama de flujo general
+## Diagrama de flujo general
 
 ```mermaid
 flowchart TD
@@ -122,7 +122,7 @@ flowchart TD
     O --> U
 ```
 
-## ⚡ Guía rápida de uso
+##  Guía rápida de uso
 
 ### 1. Instalar
 
@@ -192,7 +192,7 @@ Con el agente abierto, entra a:
 - http://127.0.0.1:5050/api/pedidos
 - http://127.0.0.1:5050/api/citas
 
-## 📁 Estructura del proyecto
+## Estructura del proyecto
 
 ```
 agente/
@@ -213,10 +213,10 @@ agente/
     └── requirements.txt
 ```
 
-## 🔌 Pasar a un escáner real
+##  Pasar a un escáner real
 
 Con un adaptador ELM327 y `pip install obd` se puede crear una clase `EscanerReal` con los mismos métodos que `EscanerSimulado` (`leer_codigos`, `leer_datos_en_vivo`, `borrar_codigos`), sin cambiar el resto del agente.
 
-## 📄 Licencia
+##  Licencia
 
 [MIT](LICENSE) © 2026 Mauro Rodriguez
