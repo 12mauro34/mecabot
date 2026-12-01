@@ -33,17 +33,26 @@ MANTENIMIENTO_HECHO = (r"(\bd[ií]\b|dieron|hi[csz]e|hicieron|llev[eé]|hizo).{0
 REPARACION_HECHA = (r"(ya |hoy )?(cambi[eé]|repar[eé]|arregl[eé]|instal[eé]|me (cambiaron|repararon|arreglaron))\b"
                     r"(?!.{0,30}aceite)|" + MANTENIMIENTO_HECHO)
 
+# Cuando el usuario pide un diagnostico con el escaner (si solo pregunta una duda, se usa la guia)
+ESCANEO = (r"escane|diagn|qu[eé] (tiene|le pasa)|c[oó]digos? de falla|check engine|falla|revisa(r)? (mi|el) carro"
+           r"|chec(a|ar|o) (mi|el) carro|un chequeo|un checo")
+
 VERIFICACIONES = [
     # (patron en lo que pide el usuario, herramienta que debio usar)
     (VEHICULO_DICHO, "registrar_vehiculo"),
     (ACEITE_HECHO, "registrar_cambio_aceite"),
     (REPARACION_HECHA, "registrar_reparacion"),
-    (r"escane|diagn|qu[eé] (tiene|le pasa)|c[oó]digo|check engine|falla", "leer_escaner"),
+    (r"\b[PCBUpcbu][0-9][0-9A-Fa-f]{3}\b", "diagnosticar_codigo"),  # pregunta por un codigo concreto
+    (ESCANEO, "leer_escaner"),
     (r"precio|\bcuest[ae]n?\b|cu\w*nto (sale|salen)|d[oó]nde (compro|comprar)", "buscar_precios"),
     (r"aceite", "revisar_aceite"),
     (r"historial|qu[eé] le (he|hemos) (hecho|arreglado)|reparaciones", "ver_historial"),
     (r"\bc[oó]mpra(la|lo|las|los|me|r)?\b|p[ií]de(la|lo|las|los)|\bpedido\b", "comprar_pieza"),
     (r"mec[aá]nico|taller", "buscar_talleres"),
+    (r"ruido|rechin|chill|suena|truena|humo|olor|huele|vibra|tiembla|testigo|foquito|\bfoco\b|luz (del|en el) tablero"
+     r"|se calienta|sobrecalent|no (arranca|prende|enciende)|tironea|jalonea|se jala|se va (de lado|hacia)|gotea"
+     r"|\bfuga\b|mancha|pierde (fuerza|potencia)|gasta mucha|se apaga|patina|golpe|aire acondicionado|parpadea",
+     "consultar_guia"),
     (r"\bcita\b|ag[eé]nda", "agendar_cita"),
     (r"seguir manejando|puedo manejar|urgente|peligro", "evaluar_urgencia"),
     (r"qu[eé] (mantenimiento|servicio)|le toca|me toca|necesita (mantenimiento|servicio)|mantenimiento.*\?",
@@ -52,7 +61,8 @@ VERIFICACIONES = [
 ]
 
 # Si ya se uso la primera, ya no se exige la segunda (ej. si ya agendo, no hace falta volver a buscar talleres)
-YA_CUBIERTO_POR = {"buscar_talleres": "agendar_cita", "buscar_precios": "comprar_pieza"}
+YA_CUBIERTO_POR = {"buscar_talleres": "agendar_cita", "buscar_precios": "comprar_pieza",
+                   "leer_escaner": "diagnosticar_codigo"}
 
 # Pista extra para el modelo cuando el verificador lo corrige
 PISTAS = {
@@ -63,6 +73,7 @@ PISTAS = {
                             "(si no dijo km, usa los km del carro guardado; si no dijo costo, usa 0).",
     "registrar_cambio_aceite": "Guarda el cambio de aceite. Si no dijo km, usa los km del carro guardado; "
                                "si no dijo el tipo, usa el aceite recomendado para su carro.",
+    "consultar_guia": "Pasale a consultar_guia la duda del usuario con sus palabras.",
     "registrar_vehiculo": "El usuario dijo que carro tiene: guardalo PRIMERO (marca, modelo, anio, km) y "
                           "despues repite lo que haga falta (por ejemplo buscar_precios) con el carro correcto.",
 }
@@ -114,6 +125,11 @@ def _argumentos_forzados(nombre: str, texto_usuario: str, schema: dict, carro: d
     """Si el modelo se niega a usar una herramienta, el agente la ejecuta solo, cuando sabe los argumentos."""
     if not schema.get("required"):
         return {}
+    if nombre == "diagnosticar_codigo":
+        codigo = re.search(r"\b[PCBU][0-9][0-9A-F]{3}\b", texto_usuario.upper())
+        return {"codigo": codigo.group(0)} if codigo else None
+    if nombre == "consultar_guia":
+        return {"pregunta": texto_usuario.splitlines()[0]}
     if nombre == "registrar_vehiculo":  # los datos pueden venir en un mensaje anterior ("si, registralo")
         return _vehiculo(texto_usuario) or _vehiculo(anteriores)
     if nombre == "registrar_cambio_aceite":
@@ -163,6 +179,7 @@ PERMISOS = {
     "registrar_reparacion": r"\b(ya )?(cambi[eé]|repar[eé]|arregl[eé]|puse|instal[eé]|me (cambiaron|repararon|arreglaron))"
                             r"|" + MANTENIMIENTO_HECHO,
     "borrar_codigos": r"borra|apaga|quita",
+    "leer_escaner": ESCANEO,  # para dudas no se escanea, a menos que el usuario lo pida
     "comprar_pieza": r"\bc[oó]mpra|p[ií]de|ordena|\bpedido\b",
 }
 
@@ -415,7 +432,8 @@ class AgenteOllama:
                     continue
 
                 # DOBLE CHEQUEO: antes de contestar un diagnostico, revisa que no falte nada
-                pendientes = herramientas.pendientes()
+                # (solo si el usuario pidio un diagnostico; en una duda no se fuerza todo el diagnostico)
+                pendientes = herramientas.pendientes() if re.search(ESCANEO, verificar, re.I) else []
                 textos = [t for t, _, _ in pendientes]
                 if pendientes and 1 <= rondas_chequeo < 3:
                     # el modelo ya tuvo su oportunidad: el agente completa lo que falta el mismo

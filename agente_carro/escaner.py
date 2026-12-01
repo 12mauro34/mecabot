@@ -34,6 +34,22 @@ ESCENARIOS = {
         "codigos": ["P0562", "P0128"],
         "datos": {"rpm_ralenti": 740, "temp_motor_c": 72, "voltaje_bateria": 11.6, "nivel_gasolina_pct": 55},
     },
+    "sobrecalentamiento": {
+        "codigos": ["P0217", "P0480"],
+        "datos": {"rpm_ralenti": 780, "temp_motor_c": 112, "voltaje_bateria": 14.0, "nivel_gasolina_pct": 40},
+    },
+    "transmision": {
+        "codigos": ["P0730", "P0715"],
+        "datos": {"rpm_ralenti": 760, "temp_motor_c": 90, "voltaje_bateria": 14.1, "nivel_gasolina_pct": 65},
+    },
+    "frenos_abs": {
+        "codigos": ["C0035"],
+        "datos": {"rpm_ralenti": 750, "temp_motor_c": 89, "voltaje_bateria": 14.2, "nivel_gasolina_pct": 50},
+    },
+    "sensores_motor": {
+        "codigos": ["P0335", "P0340", "P0101"],
+        "datos": {"rpm_ralenti": 690, "temp_motor_c": 88, "voltaje_bateria": 13.9, "nivel_gasolina_pct": 35},
+    },
 }
 
 

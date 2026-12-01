@@ -35,9 +35,12 @@ app.json.ensure_ascii = False
 
 # Convierte el catalogo de datos.py en productos con SKU y stock
 PRODUCTOS = {}
+_prefijos = {}
 for pieza, opciones in CATALOGO.items():
     palabras = pieza.upper().split()
     prefijo = palabras[0][:3] + "".join(p[0] for p in palabras[1:] if len(p) > 2)  # bujias -> BUJ
+    while _prefijos.setdefault(prefijo, pieza) != pieza:  # dos piezas con el mismo prefijo
+        prefijo += "X"
     for i, opcion in enumerate(opciones, start=1):
         sku = f"{prefijo}-{i:03d}"
         PRODUCTOS[sku] = {"sku": sku, "pieza": pieza, "marca": opcion["marca"], "vendedor": opcion["tienda"],

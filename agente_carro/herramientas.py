@@ -10,6 +10,7 @@ import json
 import unicodedata
 
 import tiendas
+from conocimiento import buscar_en_guia, familia_codigo
 from datos import ACEITE_GENERICO, ACEITES, CATALOGO, CODIGOS_OBD, MANTENIMIENTO, REPARACION
 from escaner import EscanerSimulado
 from memoria import Memoria
@@ -18,7 +19,9 @@ from memoria import Memoria
 ALIAS_PIEZAS = {"aceite": "aceite de motor", "aceite del motor": "aceite de motor", "filtro": "filtro de aceite",
                 "bujia": "bujias", "bobina": "bobina de encendido", "maf": "sensor MAF",
                 "sensor de oxigeno": "sensor de oxigeno", "catalizador": "convertidor catalitico",
-                "tapon": "tapon de gasolina", "acumulador": "bateria"}
+                "tapon": "tapon de gasolina", "acumulador": "bateria", "balata": "balatas",
+                "frenos": "balatas", "ciguenal": "sensor de ciguenal", "anticongelante": "anticongelante",
+                "refrigerante": "anticongelante", "acelerador": "cuerpo de aceleracion"}
 
 
 def _normalizar(texto: str) -> str:
@@ -73,8 +76,12 @@ class Herramientas:
     def diagnosticar_codigo(self, codigo: str) -> dict:
         info = CODIGOS_OBD.get(codigo.upper())
         if info is None:
-            return {"codigo": codigo, "encontrado": False,
-                    "nota": "No esta en la base local; usa tu conocimiento general y dilo."}
+            # No esta en la base: se explica por su estructura (letra = sistema, numeros = subsistema)
+            familia = familia_codigo(codigo)
+            return {"codigo": codigo.upper(), "encontrado": False, "familia": familia,
+                    "nota": ("No esta en la base local. Explica de que sistema es segun 'familia', di que es una "
+                             "orientacion y recomienda revisarlo en un taller de esa area."
+                             if familia else "Ese no parece un codigo OBD-II valido (ej. P0300). Pidelo otra vez.")}
         # Revisa la memoria: ya se reparo antes este mismo codigo?
         previas = [r for r in self.memoria.reparaciones() if r["codigo"] == codigo.upper()]
         reparacion = REPARACION.get(codigo.upper(), {})
@@ -153,6 +160,18 @@ class Herramientas:
             self.memoria.registrar_cita(cita["folio"], cita["taller"], cita["telefono"],
                                         cita["fecha_hora"], cita["motivo"])
         return cita
+
+    def consultar_guia(self, pregunta: str) -> dict:
+        """Dudas del cliente: sintomas, ruidos, humo, olores, fugas y testigos del tablero."""
+        coincidencias = buscar_en_guia(pregunta)
+        if not coincidencias:
+            return {"encontrado": False,
+                    "nota": "No hay una entrada en la guia. Contesta con conocimiento general de mecanica, "
+                            "di que es una orientacion y sugiere escanear el carro o ir a un taller."}
+        return {"encontrado": True, "posibles_explicaciones": coincidencias,
+                "como_responder": "Explica en palabras simples la primera opcion, di si puede seguir manejando "
+                                  "(urgencia), que puede revisar el mismo y cuando ir al taller. Si hay codigos "
+                                  "relacionados, ofrece escanear el carro."}
 
     def revisar_mantenimiento(self) -> dict:
         """Que servicios le tocan al carro segun su kilometraje e historial."""
@@ -442,7 +461,8 @@ DEFINICIONES = [
                        "Usala cuando la reparacion es dificultad 'taller', urgencia 'rojo' o el usuario pide mecanico.",
         "input_schema": _schema({
             "especialidad": {"type": "string",
-                             "enum": ["motor", "electrico", "escape", "transmision", "enfriamiento", "general"]},
+                             "enum": ["motor", "electrico", "escape", "transmision", "enfriamiento", "general",
+                                      "frenos", "suspension"]},
             "codigo": {"type": "string", "description": "Codigo OBD a reparar (ej. P0420), o vacio"},
         }, ["especialidad", "codigo"]),
     },
@@ -455,6 +475,14 @@ DEFINICIONES = [
             "fecha_hora": {"type": "string", "description": "Exactamente como viene en los horarios, ej. 2026-11-25 09:00"},
             "motivo": {"type": "string", "description": "Codigos y problema, ej. P0420 catalizador"},
         }, ["taller_id", "fecha_hora", "motivo"]),
+    },
+    {
+        "name": "consultar_guia",
+        "description": "Guia del mecanico para DUDAS del cliente sin escanear: sintomas (ruidos, vibraciones, "
+                       "humo, olores, fugas, no arranca, se calienta, se jala), testigos o luces del tablero. "
+                       "Da posibles causas, urgencia y que hacer.",
+        "input_schema": _schema({"pregunta": {"type": "string",
+                                              "description": "La duda del cliente con sus palabras"}}, ["pregunta"]),
     },
     {
         "name": "revisar_mantenimiento",

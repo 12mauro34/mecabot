@@ -175,10 +175,13 @@ TALLERES = [
     {"id": "T04", "nombre": "Transmisiones Automaticas GDL", "especialidades": ["transmision"],
      "calificacion": 4.7, "precio_hora": 450, "distancia_km": 6.1, "telefono": "33 1234 5604"},
     {"id": "T05", "nombre": "Clinica Automotriz Premium (agencia)",
-     "especialidades": ["motor", "electrico", "enfriamiento", "transmision", "escape", "general"],
+     "especialidades": ["motor", "electrico", "enfriamiento", "transmision", "escape", "general", "frenos",
+                        "suspension"],
      "calificacion": 4.6, "precio_hora": 650, "distancia_km": 8.0, "telefono": "33 1234 5605"},
     {"id": "T06", "nombre": "Taller Mecanico Don Pepe", "especialidades": ["motor", "enfriamiento", "general", "escape"],
      "calificacion": 4.0, "precio_hora": 200, "distancia_km": 2.4, "telefono": "33 1234 5606"},
+    {"id": "T07", "nombre": "Frenos y Suspension Martinez", "especialidades": ["frenos", "suspension"],
+     "calificacion": 4.6, "precio_hora": 280, "distancia_km": 2.9, "telefono": "33 1234 5607"},
 ]
 
 # ---------------------------------------------------------------------------
@@ -194,3 +197,12 @@ MANTENIMIENTO = [
     {"servicio": "Anticongelante", "cada_km": 60000, "palabras": ["anticongelante", "refrigerante"]},
     {"servicio": "Banda de distribucion", "cada_km": 100000, "palabras": ["banda de distribucion", "distribucion"]},
 ]
+
+# ---------------------------------------------------------------------------
+# Conocimiento extra (conocimiento.py): ~60 codigos mas, piezas nuevas y guia de sintomas
+# ---------------------------------------------------------------------------
+from conocimiento import CATALOGO_EXTRA, CODIGOS_EXTRA, REPARACION_EXTRA  # noqa: E402
+
+CODIGOS_OBD.update(CODIGOS_EXTRA)
+REPARACION.update(REPARACION_EXTRA)
+CATALOGO.update(CATALOGO_EXTRA)

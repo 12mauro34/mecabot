@@ -54,11 +54,11 @@ El cerebro es un LLM (**Ollama** con `qwen2.5:7b`, gratis y local, u opcionalmen
 
 | Parte del agente | Archivo | Qué es |
 |---|---|---|
-| Entorno | el carro | Escenarios simulados: `sano`, `falla_encendido`, `mezcla_pobre`, `catalizador`, `electrico` |
+| Entorno | el carro | Escenarios simulados: `sano`, `falla_encendido`, `mezcla_pobre`, `catalizador`, `electrico`, `sobrecalentamiento`, `transmision`, `frenos_abs`, `sensores_motor` |
 | Entradas / sensores | `escaner.py` | Escáner OBD-II: códigos de falla y datos en vivo (RPM, temperatura, voltaje, gasolina) |
 | Memoria | `memoria.py` | SQLite (`memoria_carro.db`): garaje con varios carros; cada uno con sus reparaciones, cambios de aceite, compras, citas y conversaciones |
 | Razonamiento (LLM) | `cerebro_ollama.py`, `agente.py` | Ollama o Claude, en un ciclo pensar → usar herramienta → observar |
-| Herramientas | `herramientas.py`, `datos.py` | 14 herramientas (ver abajo) |
+| Herramientas | `herramientas.py`, `datos.py` | 15 herramientas (ver abajo) |
 | APIs | `tienda_api.py`, `tiendas.py` | RefaccionesMX (REST propia), eBay, Frankfurter, Ollama |
 | Salida | `web.py` + `interfaz/`, o la terminal | Diagnóstico, recomendación, precios, pedidos y citas |
 
@@ -67,7 +67,8 @@ El cerebro es un LLM (**Ollama** con `qwen2.5:7b`, gratis y local, u opcionalmen
 | Herramienta | Qué hace |
 |---|---|
 | `leer_escaner` | Lee los códigos de falla (DTC) y los datos en vivo del carro |
-| `diagnosticar_codigo` | Explica un código: causas, piezas, gravedad, **dificultad** (fácil / media / taller), especialidad y si es una falla que ya se había reparado |
+| `diagnosticar_codigo` | Explica un código (**71 en la base**: motor, emisiones, transmisión, frenos ABS, bolsas de aire y red): causas, piezas, gravedad, **dificultad** (fácil / media / taller), especialidad y si ya se había reparado. Si el código no está en la base, lo explica por su **familia** (letra = sistema, números = subsistema) |
+| `consultar_guia` | Contesta **dudas del cliente** sin escanear: ruidos, humo, olores, fugas, vibraciones, no arranca, se calienta y los **testigos del tablero**. Da causas probables, urgencia y qué hacer |
 | `evaluar_urgencia` | Semáforo verde / amarillo / rojo: **¿puedo seguir manejando?** y en qué orden reparar |
 | `buscar_precios` | Busca la pieza en **RefaccionesMX** y en **eBay** (precio en pesos con el tipo de cambio) y dice cuál conviene |
 | `comprar_pieza` | Hace el pedido en RefaccionesMX (`POST /api/pedidos`) después de que confirmas |
@@ -157,7 +158,7 @@ Se abre sola en http://127.0.0.1:8000. Ahí puedes:
 python agente.py --escenario falla_encendido
 ```
 
-Escenarios: `sano`, `falla_encendido`, `mezcla_pobre`, `catalizador`, `electrico`. En [`agente_carro/modelos de carros.md`](agente_carro/modelos%20de%20carros.md) hay 5 carros de ejemplo con el escenario que les queda.
+Escenarios: `sano`, `falla_encendido`, `mezcla_pobre`, `catalizador`, `electrico`, `sobrecalentamiento`, `transmision`, `frenos_abs`, `sensores_motor`. En [`agente_carro/modelos de carros.md`](agente_carro/modelos%20de%20carros.md) hay 5 carros de ejemplo con el escenario que les queda.
 
 Otras opciones:
 
@@ -219,10 +220,11 @@ agente/
 └── agente_carro/
     ├── agente.py            # punto de entrada, instrucciones del agente y modo Claude
     ├── cerebro_ollama.py    # ciclo del agente con Ollama, verificador y doble chequeo
-    ├── herramientas.py      # las 14 herramientas y sus definiciones (JSON Schema)
+    ├── herramientas.py      # las 15 herramientas y sus definiciones (JSON Schema)
     ├── escaner.py           # escáner OBD-II simulado (sensores)
     ├── memoria.py           # memoria en SQLite
-    ├── datos.py             # códigos OBD, catálogo de piezas, aceites, talleres, mantenimiento
+    ├── datos.py             # catálogo de piezas, aceites, talleres, mantenimiento
+    ├── conocimiento.py      # 71 códigos OBD, familias de códigos y guía de síntomas y testigos
     ├── tienda_api.py        # API REST RefaccionesMX (Flask)
     ├── tiendas.py           # clientes de RefaccionesMX, eBay y Frankfurter
     ├── web.py               # interfaz web: chat + historial (Flask, puerto 8000)

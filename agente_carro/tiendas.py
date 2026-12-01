@@ -30,6 +30,9 @@ PIEZAS_EN_INGLES = {
     "bateria": "car battery", "alternador": "alternator", "aceite de transmision": "CVT transmission fluid",
     "aceite de motor": "synthetic motor oil 5W-30", "filtro de aceite": "oil filter",
 }
+from conocimiento import PIEZAS_EN_INGLES_EXTRA  # noqa: E402
+
+PIEZAS_EN_INGLES.update(PIEZAS_EN_INGLES_EXTRA)
 # Piezas que NO estan en la tienda local, pero si se pueden buscar en eBay (palabra clave -> ingles)
 OTRAS_PIEZAS_EN_INGLES = {
     "parabrisas": "windshield glass", "vidrio": "windshield glass", "cristal": "windshield glass",
