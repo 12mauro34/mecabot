@@ -10,7 +10,7 @@
 
 **Escáner OBD-II · Diagnóstico con semáforo · Precios en 2 tiendas · Compras y citas con confirmación · Memoria del carro**
 
-**[Demo en video](#-demo)** · **[Guía rápida](#guía-rápida-de-uso)** · **[Herramientas](#descripción-de-herramientas)** · **[Diagrama de flujo](#diagrama-de-flujo-general)**
+**[Demo en video](#demo)** · **[Guía rápida](#guía-rápida-de-uso)** · **[Herramientas](#descripción-de-herramientas)** · **[Diagrama de flujo](#diagrama-de-flujo-general)**
 
 ![Python](https://img.shields.io/badge/Python-3.10+-3776AB?style=flat-square&logo=python&logoColor=white)
 ![Ollama](https://img.shields.io/badge/LLM-Ollama%20qwen2.5%3A7b-000000?style=flat-square&logo=ollama&logoColor=white)
@@ -24,7 +24,7 @@
 
 ---
 
-##  Demo
+## Demo
 
  **Video de demostración:**
 
