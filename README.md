@@ -144,7 +144,7 @@ Se abre sola en http://127.0.0.1:8000. Ahí puedes:
 
 - platicar con MecaBot y ver en vivo los **pasos del agente** (`herramienta`, `API`, `verificador`, `doble chequeo`, `bloqueado`),
 - confirmar compras y citas con botones **Sí / No**,
-- ver y retomar **conversaciones anteriores**,
+- ver, retomar o borrar **conversaciones anteriores** (🗑 al pasar el mouse),
 - ver **Mi carro**: datos, aceite recomendado, citas, compras, reparaciones y cambios de aceite,
 - tener **varios carros** (garaje): arriba eliges con cuál trabajar, o *Registrar otro carro*; cada uno guarda su propio historial,
 - cambiar el escenario del escáner sin reiniciar.

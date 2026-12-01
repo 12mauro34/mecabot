@@ -288,12 +288,27 @@ async function cargarConversaciones() {
     return actual;
   }
   lista.innerHTML = conversaciones.map((c) => `
-    <li><button data-id="${c.id}" class="${c.id === actual ? "actual" : ""}">
+    <li class="conv"><button class="borrar-conv" data-borrar="${c.id}" title="Borrar conversación"
+        aria-label="Borrar conversación">🗑</button>
+      <button data-id="${c.id}" class="${c.id === actual ? "actual" : ""}">
       <span class="conv-titulo">${escapar(c.titulo)}</span>
       <span class="conv-meta">${c.carro ? `🚗 ${escapar(c.carro)} · ` : ""}${fechaBonita(c.fecha)} · ${c.mensajes} mensajes</span>
     </button></li>`).join("");
-  lista.querySelectorAll("button").forEach((b) => (b.onclick = () => abrirConversacion(Number(b.dataset.id))));
+  lista.querySelectorAll("button[data-id]").forEach((b) => (b.onclick = () => abrirConversacion(Number(b.dataset.id))));
+  lista.querySelectorAll("button[data-borrar]").forEach((b) => (b.onclick = () => borrarConversacion(Number(b.dataset.borrar))));
   return actual;
+}
+
+async function borrarConversacion(id) {
+  if (consultando) return alert("Espera a que MecaBot termine");
+  if (!confirm("¿Borrar esta conversación? No se puede deshacer.\n(Las compras, citas y reparaciones del carro se quedan.)")) return;
+  try {
+    const { era_la_actual } = await api(`/api/conversaciones/${id}`, { method: "DELETE" });
+    if (era_la_actual) mostrarBienvenida();
+    cargarConversaciones();
+  } catch (e) {
+    alert(e.message);
+  }
 }
 
 function pintarConversacion(lista) {

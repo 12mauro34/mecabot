@@ -141,6 +141,25 @@ body { display: flex; flex-direction: column; }
 }
 .lista-conversaciones button:hover { background: var(--superficie-2); }
 .lista-conversaciones .actual { background: var(--acento-suave); border-color: var(--acento); }
+.lista-conversaciones .conv { position: relative; }
+.lista-conversaciones .conv button[data-id] { padding-right: 34px; }
+.lista-conversaciones .borrar-conv {
+  position: absolute;
+  top: 6px;
+  right: 4px;
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  text-align: center;
+  border-radius: 8px;
+  font-size: 14px;
+  opacity: 0;
+  z-index: 1;
+}
+.lista-conversaciones .conv:hover .borrar-conv,
+.lista-conversaciones .borrar-conv:focus-visible { opacity: .8; }
+.lista-conversaciones .borrar-conv:hover { opacity: 1; background: var(--acento-suave); }
+@media (hover: none) { .lista-conversaciones .borrar-conv { opacity: .7; } }
 .conv-titulo { display: block; font-size: 14px; overflow-wrap: anywhere; }
 .conv-meta { display: block; font-size: 12px; color: var(--texto-suave); }
 

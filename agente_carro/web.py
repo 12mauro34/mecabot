@@ -168,6 +168,17 @@ def ver_conversacion(conversacion_id: int):
     return jsonify({"mensajes": memoria.mensajes(conversacion_id)})
 
 
+@app.delete("/api/conversaciones/<int:conversacion_id>")
+def borrar_conversacion(conversacion_id: int):
+    if estado.ocupado:
+        return jsonify({"error": "Espera a que MecaBot termine"}), 409
+    memoria.borrar_conversacion(conversacion_id)
+    era_la_actual = agente.conversacion_id == conversacion_id
+    if era_la_actual:
+        agente.nueva_conversacion()
+    return jsonify({"ok": True, "era_la_actual": era_la_actual})
+
+
 @app.post("/api/conversaciones/nueva")
 def nueva_conversacion():
     if estado.ocupado:

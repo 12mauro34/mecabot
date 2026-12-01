@@ -203,6 +203,12 @@ class Memoria:
                                 (conversacion_id,)).fetchone()
         return fila["vehiculo_id"] if fila else None
 
+    def borrar_conversacion(self, conversacion_id: int) -> None:
+        """Borra la platica (sus mensajes). Lo que se guardo del carro (compras, citas...) se queda."""
+        self.con.execute("DELETE FROM mensajes WHERE conversacion_id = ?", (conversacion_id,))
+        self.con.execute("DELETE FROM conversaciones WHERE id = ?", (conversacion_id,))
+        self.con.commit()
+
     def guardar_mensaje(self, conversacion_id: int, rol: str, texto: str, pasos: list | None = None) -> None:
         self.con.execute(
             "INSERT INTO mensajes (conversacion_id, fecha, rol, texto, pasos) VALUES (?, ?, ?, ?, ?)",
