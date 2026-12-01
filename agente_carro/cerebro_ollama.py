@@ -51,7 +51,9 @@ VERIFICACIONES = [
     (r"mec[aá]nico|taller", "buscar_talleres"),
     (r"ruido|rechin|chill|suena|truena|humo|olor|huele|vibra|tiembla|testigo|foquito|\bfoco\b|luz (del|en el) tablero"
      r"|se calienta|sobrecalent|no (arranca|prende|enciende)|tironea|jalonea|se jala|se va (de lado|hacia)|gotea"
-     r"|\bfuga\b|mancha|pierde (fuerza|potencia)|gasta mucha|se apaga|patina|golpe|aire acondicionado|parpadea",
+     r"|\bfuga\b|mancha|pierde (fuerza|potencia)|gasta mucha|se apaga|patina|golpe|aire acondicionado|parpadea"
+     r"|direcci[oó]n.{0,15}(dura|pesada)|volante.{0,10}duro|clutch|embrague|cascabel|mofle|se descarga|\bmagna\b|premium"
+     r"|qu[eé] gasolina|libras de aire|presi[oó]n de (las )?llantas|pedal del freno",
      "consultar_guia"),
     (r"\bcita\b|ag[eé]nda", "agendar_cita"),
     (r"seguir manejando|puedo manejar|urgente|peligro", "evaluar_urgencia"),
@@ -382,6 +384,7 @@ class AgenteOllama:
         herramientas.nuevo_turno()
         rondas_chequeo = 0
         anuncio_avisado = False
+        bloqueos = 0  # veces que el modelo intento algo bloqueado en este turno
         final = "Me hice bolas con esa pregunta. Intenta decirla mas sencilla."
 
         # Ciclo del agente: pensar -> usar herramienta -> observar -> repetir
@@ -459,13 +462,30 @@ class AgenteOllama:
                     final = mensaje.content or ""
                     break
 
-            for nombre, argumentos in llamadas:
+            cola = list(llamadas)
+            while cola:
+                nombre, argumentos = cola.pop(0)
                 usadas.add(nombre)
                 args = _corregir_tipos(argumentos, schemas.get(nombre, {"properties": {}}))
                 if not _permitida(nombre, [verificar]):
+                    bloqueos += 1
+                    faltante = _herramienta_faltante(verificar, usadas, set())
                     self._avisar("bloqueado", f"{nombre}: el usuario no pidio eso")
                     mensajes.append({"role": "tool", "tool_name": nombre, "content":
-                                     "Bloqueado: el usuario no dijo que hiciera eso. No lo inventes."})
+                                     "Bloqueado: el usuario no dijo que hiciera eso. No lo inventes."
+                                     + (f" Para esta pregunta usa {faltante}." if faltante else "")})
+                    # Si el modelo insiste en algo bloqueado, el agente usa la herramienta correcta
+                    if bloqueos >= 2 and faltante and faltante not in usadas:
+                        anteriores = " ".join(m["content"] for m in mensajes[-12:]
+                                              if isinstance(m, dict) and m.get("role") == "user")
+                        forzados = _argumentos_forzados(faltante, verificar, schemas[faltante],
+                                                        memoria.vehiculo(), anteriores)
+                        if forzados is not None:
+                            self._avisar("verificador", f"el modelo insiste en {nombre}; el agente ejecuta "
+                                                        f"{faltante} directamente")
+                            mensajes.append({"role": "assistant", "content": "", "tool_calls":
+                                             [{"function": {"name": faltante, "arguments": forzados}}]})
+                            cola.append((faltante, forzados))
                     continue
                 self._avisar("herramienta", f"{nombre} {json.dumps(args, ensure_ascii=False)}")
                 try:

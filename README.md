@@ -67,7 +67,7 @@ El cerebro es un LLM (**Ollama** con `qwen2.5:7b`, gratis y local, u opcionalmen
 | Herramienta | Qué hace |
 |---|---|
 | `leer_escaner` | Lee los códigos de falla (DTC) y los datos en vivo del carro |
-| `diagnosticar_codigo` | Explica un código (**71 en la base**: motor, emisiones, transmisión, frenos ABS, bolsas de aire y red): causas, piezas, gravedad, **dificultad** (fácil / media / taller), especialidad y si ya se había reparado. Si el código no está en la base, lo explica por su **familia** (letra = sistema, números = subsistema) |
+| `diagnosticar_codigo` | Explica un código (**127 en la base**: motor, emisiones, transmisión, frenos ABS, bolsas de aire, híbridos y red): causas, piezas, gravedad, **dificultad** (fácil / media / taller), especialidad y si ya se había reparado. Si el código no está en la base, lo explica por su **familia** (letra = sistema, números = subsistema) |
 | `consultar_guia` | Contesta **dudas del cliente** sin escanear: ruidos, humo, olores, fugas, vibraciones, no arranca, se calienta y los **testigos del tablero**. Da causas probables, urgencia y qué hacer |
 | `evaluar_urgencia` | Semáforo verde / amarillo / rojo: **¿puedo seguir manejando?** y en qué orden reparar |
 | `buscar_precios` | Busca la pieza en **RefaccionesMX** y en **eBay** (precio en pesos con el tipo de cambio) y dice cuál conviene |
@@ -224,7 +224,8 @@ agente/
     ├── escaner.py           # escáner OBD-II simulado (sensores)
     ├── memoria.py           # memoria en SQLite
     ├── datos.py             # catálogo de piezas, aceites, talleres, mantenimiento
-    ├── conocimiento.py      # 71 códigos OBD, familias de códigos y guía de síntomas y testigos
+    ├── conocimiento.py      # códigos OBD, familias de códigos y guía de síntomas y testigos
+    ├── mas_datos.py         # más códigos, aceite de ~60 modelos, mantenimiento, guía y talleres
     ├── tienda_api.py        # API REST RefaccionesMX (Flask)
     ├── tiendas.py           # clientes de RefaccionesMX, eBay y Frankfurter
     ├── web.py               # interfaz web: chat + historial (Flask, puerto 8000)

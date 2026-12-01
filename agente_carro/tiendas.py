@@ -32,7 +32,10 @@ PIEZAS_EN_INGLES = {
 }
 from conocimiento import PIEZAS_EN_INGLES_EXTRA  # noqa: E402
 
+from mas_datos import PIEZAS_EN_INGLES_MAS  # noqa: E402
+
 PIEZAS_EN_INGLES.update(PIEZAS_EN_INGLES_EXTRA)
+PIEZAS_EN_INGLES.update(PIEZAS_EN_INGLES_MAS)
 # Piezas que NO estan en la tienda local, pero si se pueden buscar en eBay (palabra clave -> ingles)
 OTRAS_PIEZAS_EN_INGLES = {
     "parabrisas": "windshield glass", "vidrio": "windshield glass", "cristal": "windshield glass",

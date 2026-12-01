@@ -206,3 +206,19 @@ from conocimiento import CATALOGO_EXTRA, CODIGOS_EXTRA, REPARACION_EXTRA  # noqa
 CODIGOS_OBD.update(CODIGOS_EXTRA)
 REPARACION.update(REPARACION_EXTRA)
 CATALOGO.update(CATALOGO_EXTRA)
+
+# ---------------------------------------------------------------------------
+# Mas datos (mas_datos.py): codigos, aceites de carros comunes, mantenimiento, guia y talleres
+# ---------------------------------------------------------------------------
+import conocimiento  # noqa: E402
+from mas_datos import (ACEITES_MAS, CATALOGO_MAS, CODIGOS_MAS, GUIA_MAS,  # noqa: E402
+                       MANTENIMIENTO_MAS, TALLERES_MAS)
+
+for _codigo, _v in CODIGOS_MAS.items():
+    CODIGOS_OBD[_codigo] = {"descripcion": _v["d"], "gravedad": _v["g"], "causas": _v["c"], "piezas": _v["p"]}
+    REPARACION[_codigo] = dict(zip(("dificultad", "especialidad", "horas_mano_obra", "urgencia", "nota"), _v["r"]))
+CATALOGO.update(CATALOGO_MAS)
+ACEITES.update(ACEITES_MAS)
+MANTENIMIENTO.extend(MANTENIMIENTO_MAS)
+TALLERES.extend(TALLERES_MAS)
+conocimiento.GUIA.extend(GUIA_MAS)
