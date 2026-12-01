@@ -370,13 +370,18 @@ async function cargarHistorial() {
       <div class="km">Dile a MecaBot qué carro tienes, por ejemplo: "tengo un Nissan Versa 2018 con 85,000 km".</div>`;
   }
 
+  const cancelada = (x) => x.estado === "cancelada";
+  const botonCancelar = (tipo, x) => !cancelada(x) && x.folio
+    ? `<button class="cancelar" data-tipo="${tipo}" data-folio="${x.folio}">Cancelar</button>` : "";
+  const insignia = (x) => cancelada(x) ? ` <span class="insignia-cancelada">Cancelada</span>` : "";
   lista("#lista-citas", h.citas, "Sin citas", (c) => `
-    <li><div class="titulo">${escapar(c.taller)}</div>
+    <li class="${cancelada(c) ? "es-cancelada" : ""}"><div class="titulo">${escapar(c.taller)}${insignia(c)}</div>
     <div class="meta">${escapar(c.fecha_hora)} · folio ${c.folio} · ☎ ${escapar(c.telefono)}</div>
-    <div class="meta">${escapar(c.motivo)}</div></li>`);
+    <div class="meta">${escapar(c.motivo)}</div>${botonCancelar("cita", c)}</li>`);
   lista("#lista-compras", h.compras, "Sin compras", (c) => `
-    <li><div class="titulo">${escapar(c.pieza)} · ${dinero(c.precio)}</div>
-    <div class="meta">${escapar(c.marca)} · ${escapar(c.tienda)} · ${fechaBonita(c.fecha)}</div></li>`);
+    <li class="${cancelada(c) ? "es-cancelada" : ""}"><div class="titulo">${escapar(c.pieza)} · ${dinero(c.precio)}${insignia(c)}</div>
+    <div class="meta">${escapar(c.marca)} · ${escapar(c.tienda)} · ${fechaBonita(c.fecha)}${c.folio ? ` · folio ${c.folio}` : ""}</div>
+    ${botonCancelar("compra", c)}</li>`);
   lista("#lista-reparaciones", h.reparaciones, "Sin reparaciones", (r) => `
     <li><div class="titulo">${escapar(r.descripcion)}</div>
     <div class="meta">${Number(r.km).toLocaleString("es-MX")} km · ${dinero(r.costo)}${r.codigo ? ` · ${escapar(r.codigo)}` : ""}
@@ -414,6 +419,24 @@ async function cargarHistorial() {
   modelo.textContent = `Ollama · ${h.modelo}`;
   modelo.className = "pastilla ok";
 }
+
+// Botones "Cancelar" de citas y compras (panel Mi carro)
+$("#panel-carro").addEventListener("click", async (e) => {
+  const boton = e.target.closest("button.cancelar");
+  if (!boton) return;
+  if (consultando) return alert("Espera a que MecaBot termine");
+  const { tipo, folio } = boton.dataset;
+  const que = tipo === "cita" ? "la cita" : "la compra";
+  if (!confirm(`¿Cancelar ${que} con folio ${folio}?`)) return;
+  boton.disabled = true;
+  try {
+    const r = await api("/api/cancelar", { method: "POST", body: { tipo, folio: Number(folio) } });
+    if (r.nota) alert(r.nota);
+  } catch (error) {
+    alert(error.message);
+  }
+  cargarHistorial();
+});
 
 $("#carro").onchange = async (e) => {
   if (consultando) {

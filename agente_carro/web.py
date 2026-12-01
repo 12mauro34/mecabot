@@ -217,6 +217,25 @@ def historial():
     })
 
 
+@app.post("/api/cancelar")
+def cancelar():
+    """Boton 'Cancelar' de Mi carro (la pagina ya pidio confirmacion): cancela una cita o una compra."""
+    if estado.ocupado:
+        return jsonify({"error": "Espera a que MecaBot termine"}), 409
+    datos = request.get_json(silent=True) or {}
+    try:
+        folio = int(datos.get("folio"))
+    except (TypeError, ValueError):
+        return jsonify({"error": "Falta el folio"}), 400
+    if datos.get("tipo") == "cita":
+        resultado = herramientas.cancelar_cita(folio, preguntar=False)
+    elif datos.get("tipo") == "compra":
+        resultado = herramientas.cancelar_compra(folio, preguntar=False)
+    else:
+        return jsonify({"error": "tipo debe ser 'cita' o 'compra'"}), 400
+    return jsonify(resultado), (200 if resultado.get("ok") else 400)
+
+
 @app.post("/api/vehiculo")
 def cambiar_vehiculo():
     """Garaje: elige con que carro trabajar (id) o ninguno (null) para registrar otro.

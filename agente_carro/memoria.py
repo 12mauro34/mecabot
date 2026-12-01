@@ -67,6 +67,10 @@ class Memoria:
             columnas = {c["name"] for c in self.con.execute(f"PRAGMA table_info({tabla})")}
             if "vehiculo_id" not in columnas:
                 self.con.execute(f"ALTER TABLE {tabla} ADD COLUMN vehiculo_id INTEGER")
+        for tabla, columna in (("compras", "folio INTEGER"), ("compras", "estado TEXT"), ("citas", "estado TEXT")):
+            columnas = {c["name"] for c in self.con.execute(f"PRAGMA table_info({tabla})")}
+            if columna.split()[0] not in columnas:
+                self.con.execute(f"ALTER TABLE {tabla} ADD COLUMN {columna}")
         viejo = self.con.execute(
             "SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'vehiculo'").fetchone()
         if not viejo:
@@ -162,26 +166,47 @@ class Memoria:
         return cambios[-1] if cambios else None
 
     # ---- compras ----------------------------------------------------------
-    def registrar_compra(self, pieza: str, marca: str, tienda: str, precio: float) -> None:
+    def registrar_compra(self, pieza: str, marca: str, tienda: str, precio: float, folio: int | None = None) -> None:
         self.con.execute(
-            "INSERT INTO compras (fecha, pieza, marca, tienda, precio, vehiculo_id) VALUES (?, ?, ?, ?, ?, ?)",
-            (date.today().isoformat(), pieza, marca, tienda, precio, self._activo_id()),
+            "INSERT INTO compras (fecha, pieza, marca, tienda, precio, vehiculo_id, folio, estado) "
+            "VALUES (?, ?, ?, ?, ?, ?, ?, 'activa')",
+            (date.today().isoformat(), pieza, marca, tienda, precio, self._activo_id(), folio),
         )
         self.con.commit()
 
     def compras(self) -> list[dict]:
-        return self._del_carro("SELECT fecha, pieza, marca, tienda, precio", "compras")
+        return self._del_carro("SELECT fecha, pieza, marca, tienda, precio, folio, "
+                               "COALESCE(estado, 'activa') AS estado", "compras")
+
+    def _cancelar(self, tabla: str, folio: int) -> bool:
+        """Marca como cancelada la compra o cita con ese folio (del carro activo). La deja en el historial."""
+        fila = self.con.execute(
+            f"SELECT id FROM {tabla} WHERE folio = ? AND vehiculo_id IS ? AND COALESCE(estado, 'activa') = 'activa' "
+            f"ORDER BY id DESC LIMIT 1", (folio, self._activo_id())).fetchone()
+        if not fila:
+            return False
+        self.con.execute(f"UPDATE {tabla} SET estado = 'cancelada' WHERE id = ?", (fila["id"],))
+        self.con.commit()
+        return True
+
+    def cancelar_compra(self, folio: int) -> bool:
+        return self._cancelar("compras", folio)
+
+    def cancelar_cita(self, folio: int) -> bool:
+        return self._cancelar("citas", folio)
 
     # ---- citas con mecanicos ---------------------------------------------
     def registrar_cita(self, folio: int, taller: str, telefono: str, fecha_hora: str, motivo: str) -> None:
         self.con.execute(
-            "INSERT INTO citas (folio, taller, telefono, fecha_hora, motivo, vehiculo_id) VALUES (?, ?, ?, ?, ?, ?)",
+            "INSERT INTO citas (folio, taller, telefono, fecha_hora, motivo, vehiculo_id, estado) "
+            "VALUES (?, ?, ?, ?, ?, ?, 'activa')",
             (folio, taller, telefono, fecha_hora, motivo, self._activo_id()),
         )
         self.con.commit()
 
     def citas(self) -> list[dict]:
-        return self._del_carro("SELECT folio, taller, telefono, fecha_hora, motivo", "citas")
+        return self._del_carro("SELECT folio, taller, telefono, fecha_hora, motivo, "
+                               "COALESCE(estado, 'activa') AS estado", "citas")
 
     # ---- conversaciones (lo que se ha hablado con el agente) --------------
     def nueva_conversacion(self, primer_mensaje: str) -> int:

@@ -58,7 +58,7 @@ El cerebro es un LLM (**Ollama** con `qwen2.5:7b`, gratis y local, u opcionalmen
 | Entradas / sensores | `escaner.py` | Escáner OBD-II: códigos de falla y datos en vivo (RPM, temperatura, voltaje, gasolina) |
 | Memoria | `memoria.py` | SQLite (`memoria_carro.db`): garaje con varios carros; cada uno con sus reparaciones, cambios de aceite, compras, citas y conversaciones |
 | Razonamiento (LLM) | `cerebro_ollama.py`, `agente.py` | Ollama o Claude, en un ciclo pensar → usar herramienta → observar |
-| Herramientas | `herramientas.py`, `datos.py` | 15 herramientas (ver abajo) |
+| Herramientas | `herramientas.py`, `datos.py` | 17 herramientas (ver abajo) |
 | APIs | `tienda_api.py`, `tiendas.py` | RefaccionesMX (REST propia), eBay, Frankfurter, Ollama |
 | Salida | `web.py` + `interfaz/`, o la terminal | Diagnóstico, recomendación, precios, pedidos y citas |
 
@@ -73,6 +73,7 @@ El cerebro es un LLM (**Ollama** con `qwen2.5:7b`, gratis y local, u opcionalmen
 | `buscar_precios` | Busca la pieza en **RefaccionesMX** y en **eBay** (precio en pesos con el tipo de cambio) y dice cuál conviene |
 | `comprar_pieza` | Hace el pedido en RefaccionesMX (`POST /api/pedidos`) después de que confirmas |
 | `buscar_talleres` | Busca mecánicos por especialidad y **recomienda el mejor** por calificación, precio por hora y distancia, con costo estimado de mano de obra y horarios libres |
+| `cancelar_compra` / `cancelar_cita` | Cancelan un pedido o una cita por su folio (con confirmación): la pieza regresa al inventario y el horario del taller se libera |
 | `agendar_cita` | Agenda con el taller (`POST /api/citas`) después de que confirmas |
 | `revisar_aceite` | Aceite recomendado para tu carro, litros, cuándo toca el cambio y dónde comprar aceite y filtro |
 | `revisar_mantenimiento` | Servicios que tocan según el kilometraje (frenos, filtro de aire, llantas, banda, etc.) |
@@ -144,7 +145,7 @@ python web.py --escenario electrico
 Se abre sola en http://127.0.0.1:8000. Ahí puedes:
 
 - platicar con MecaBot y ver en vivo los **pasos del agente** (`herramienta`, `API`, `verificador`, `doble chequeo`, `bloqueado`),
-- confirmar compras y citas con botones **Sí / No**,
+- confirmar compras y citas con botones **Sí / No**, y **cancelarlas** desde *Mi carro*,
 - ver, retomar o borrar **conversaciones anteriores** (🗑 al pasar el mouse),
 - ver **Mi carro**: datos, aceite recomendado, citas, compras, reparaciones y cambios de aceite,
 - tener **varios carros** (garaje): arriba eliges con cuál trabajar, o *Registrar otro carro*; cada uno guarda su propio historial,
@@ -220,7 +221,7 @@ agente/
 └── agente_carro/
     ├── agente.py            # punto de entrada, instrucciones del agente y modo Claude
     ├── cerebro_ollama.py    # ciclo del agente con Ollama, verificador y doble chequeo
-    ├── herramientas.py      # las 15 herramientas y sus definiciones (JSON Schema)
+    ├── herramientas.py      # las 17 herramientas y sus definiciones (JSON Schema)
     ├── escaner.py           # escáner OBD-II simulado (sensores)
     ├── memoria.py           # memoria en SQLite
     ├── datos.py             # catálogo de piezas, aceites, talleres, mantenimiento

@@ -37,8 +37,17 @@ REPARACION_HECHA = (r"(ya |hoy )?(cambi[eé]|repar[eé]|arregl[eé]|instal[eé]|
 ESCANEO = (r"escane|diagn|qu[eé] (tiene|le pasa)|c[oó]digos? de falla|check engine|falla|revisa(r)? (mi|el) carro"
            r"|chec(a|ar|o) (mi|el) carro|un chequeo|un checo")
 
+# Pedir que se CANCELE algo (nunca debe confundirse con comprar o agendar)
+CANCELAR = r"cancel|anul|ya no (la|lo|las|los) quiero|ya no quiero (la|el|mi)|desagend|quita(r)? (la|el|mi) (cita|pedido|compra)"
+CANCELAR_CITA = r"(" + CANCELAR + r").{0,40}\bcita|\bcita.{0,40}(" + CANCELAR + r")"
+CANCELAR_COMPRA = r"(" + CANCELAR + r").{0,40}(compra|pedido|orden)|(compra|pedido|orden).{0,40}(" + CANCELAR + r")"
+# Herramientas que NO se exigen ni se permiten cuando lo que se pide es cancelar
+NO_AL_CANCELAR = {"comprar_pieza", "agendar_cita", "buscar_talleres", "buscar_precios"}
+
 VERIFICACIONES = [
     # (patron en lo que pide el usuario, herramienta que debio usar)
+    (CANCELAR_CITA, "cancelar_cita"),
+    (CANCELAR_COMPRA, "cancelar_compra"),
     (VEHICULO_DICHO, "registrar_vehiculo"),
     (ACEITE_HECHO, "registrar_cambio_aceite"),
     (REPARACION_HECHA, "registrar_reparacion"),
@@ -75,6 +84,8 @@ PISTAS = {
                             "(si no dijo km, usa los km del carro guardado; si no dijo costo, usa 0).",
     "registrar_cambio_aceite": "Guarda el cambio de aceite. Si no dijo km, usa los km del carro guardado; "
                                "si no dijo el tipo, usa el aceite recomendado para su carro.",
+    "cancelar_cita": "Usa el folio de la cita (sale en ver_historial). La herramienta YA pide confirmacion.",
+    "cancelar_compra": "Usa el folio del pedido (sale en ver_historial). La herramienta YA pide confirmacion.",
     "consultar_guia": "Pasale a consultar_guia la duda del usuario con sus palabras.",
     "registrar_vehiculo": "El usuario dijo que carro tiene: guardalo PRIMERO (marca, modelo, anio, km) y "
                           "despues repite lo que haga falta (por ejemplo buscar_precios) con el carro correcto.",
@@ -123,10 +134,18 @@ def _vehiculo(texto: str) -> dict | None:
 
 
 def _argumentos_forzados(nombre: str, texto_usuario: str, schema: dict, carro: dict | None = None,
-                         anteriores: str = "") -> dict | None:
+                         anteriores: str = "", memoria=None) -> dict | None:
     """Si el modelo se niega a usar una herramienta, el agente la ejecuta solo, cuando sabe los argumentos."""
     if not schema.get("required"):
         return {}
+    if nombre in ("cancelar_cita", "cancelar_compra") and memoria is not None:
+        # el folio que dijo el usuario, o el unico activo que haya
+        activos = memoria.citas() if nombre == "cancelar_cita" else memoria.compras()
+        folios = [a["folio"] for a in activos if a["estado"] == "activa" and a["folio"]]
+        dicho = re.search(r"\b(\d{4})\b", texto_usuario)
+        if dicho and int(dicho.group(1)) in folios:
+            return {"folio": int(dicho.group(1))}
+        return {"folio": folios[-1]} if len(folios) == 1 else None
     if nombre == "diagnosticar_codigo":
         codigo = re.search(r"\b[PCBU][0-9][0-9A-F]{3}\b", texto_usuario.upper())
         return {"codigo": codigo.group(0)} if codigo else None
@@ -166,8 +185,11 @@ def _argumentos_forzados(nombre: str, texto_usuario: str, schema: dict, carro: d
 
 
 def _herramienta_faltante(texto_usuario: str, usadas: set[str], avisos: set[str]) -> str | None:
+    cancelando = re.search(CANCELAR, texto_usuario, re.I)
     for patron, herramienta in VERIFICACIONES:
         if herramienta in usadas or herramienta in avisos or YA_CUBIERTO_POR.get(herramienta) in usadas:
+            continue
+        if cancelando and herramienta in NO_AL_CANCELAR:
             continue
         if re.search(patron, texto_usuario, re.I):
             return herramienta
@@ -183,10 +205,14 @@ PERMISOS = {
     "borrar_codigos": r"borra|apaga|quita",
     "leer_escaner": ESCANEO,  # para dudas no se escanea, a menos que el usuario lo pida
     "comprar_pieza": r"\bc[oó]mpra|p[ií]de|ordena|\bpedido\b",
+    "cancelar_compra": CANCELAR,
+    "cancelar_cita": CANCELAR,
 }
 
 
 def _permitida(nombre: str, textos_usuario: list[str]) -> bool:
+    if nombre in ("comprar_pieza", "agendar_cita") and any(re.search(CANCELAR, t, re.I) for t in textos_usuario):
+        return False  # "cancela la compra" NUNCA debe comprar (ni "cancela la cita" agendar)
     patron = PERMISOS.get(nombre)
     return patron is None or any(re.search(patron, t, re.I) for t in textos_usuario)
 
@@ -413,7 +439,8 @@ class AgenteOllama:
                 ignoradas = [h for h in avisos if h not in usadas]
                 anteriores = " ".join(m["content"] for m in mensajes[-12:-1]
                                       if isinstance(m, dict) and m.get("role") == "user")
-                forzadas = [(h, _argumentos_forzados(h, verificar, schemas[h], memoria.vehiculo(), anteriores))
+                forzadas = [(h, _argumentos_forzados(h, verificar, schemas[h], memoria.vehiculo(), anteriores,
+                                                     memoria))
                             for h in ignoradas]
                 forzadas = [(h, a) for h, a in forzadas if a is not None]
                 if forzadas:
@@ -479,7 +506,7 @@ class AgenteOllama:
                         anteriores = " ".join(m["content"] for m in mensajes[-12:]
                                               if isinstance(m, dict) and m.get("role") == "user")
                         forzados = _argumentos_forzados(faltante, verificar, schemas[faltante],
-                                                        memoria.vehiculo(), anteriores)
+                                                        memoria.vehiculo(), anteriores, memoria)
                         if forzados is not None:
                             self._avisar("verificador", f"el modelo insiste en {nombre}; el agente ejecuta "
                                                         f"{faltante} directamente")

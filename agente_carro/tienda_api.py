@@ -13,6 +13,8 @@ Endpoints:
     GET  /api/talleres?especialidad=electrico  -> talleres con horarios libres
     POST /api/citas {"taller_id", "fecha_hora", "motivo"}  -> agenda una cita
     GET  /api/citas                      -> lista de citas
+    POST /api/pedidos/<folio>/cancelar   -> cancela un pedido (regresa la pieza al stock)
+    POST /api/citas/<folio>/cancelar     -> cancela una cita (libera el horario)
 
 Puedes correrla sola y probarla en el navegador:
     python tienda_api.py
@@ -89,7 +91,8 @@ def crear_pedido():
     producto["stock"] -= 1
     pedido = {"folio": next(_folios), "fecha": datetime.now().isoformat(timespec="seconds"),
               "sku": producto["sku"], "pieza": producto["pieza"], "marca": producto["marca"],
-              "vendedor": producto["vendedor"], "total_mxn": producto["precio_mxn"], "envio": producto["envio"]}
+              "vendedor": producto["vendedor"], "total_mxn": producto["precio_mxn"], "envio": producto["envio"],
+              "estado": "activo"}
     PEDIDOS.append(pedido)
     return jsonify(pedido), 201
 
@@ -97,6 +100,18 @@ def crear_pedido():
 @app.get("/api/pedidos")
 def listar_pedidos():
     return jsonify(PEDIDOS)
+
+
+@app.post("/api/pedidos/<int:folio>/cancelar")
+def cancelar_pedido(folio: int):
+    pedido = next((p for p in PEDIDOS if p["folio"] == folio), None)
+    if pedido is None:
+        return jsonify({"error": "Ese pedido no existe"}), 404
+    if pedido["estado"] == "cancelado":
+        return jsonify({"error": "Ese pedido ya estaba cancelado", **pedido}), 409
+    pedido["estado"] = "cancelado"
+    PRODUCTOS[pedido["sku"]]["stock"] += 1  # la pieza regresa al inventario
+    return jsonify(pedido)
 
 
 # ---------------------------------------------------------------------- #
@@ -111,7 +126,7 @@ def _horarios_libres(taller_id: str) -> list[str]:
     """Los proximos 3 dias habiles; algunos horarios ya estan ocupados."""
     libres, dia = [], datetime.now().date()
     azar = random.Random(taller_id + dia.isoformat())
-    ocupados = {c["fecha_hora"] for c in CITAS if c["taller_id"] == taller_id}
+    ocupados = {c["fecha_hora"] for c in CITAS if c["taller_id"] == taller_id and c["estado"] == "activa"}
     while len({h[:10] for h in libres}) < 3:
         dia += timedelta(days=1)
         if dia.weekday() == 6:  # domingo cerrado
@@ -142,7 +157,8 @@ def crear_cita():
     if fecha_hora not in libres:
         return jsonify({"error": "Ese horario no esta disponible", "horarios_libres": libres}), 409
     cita = {"folio": next(_folios_citas), "taller_id": taller["id"], "taller": taller["nombre"],
-            "telefono": taller["telefono"], "fecha_hora": fecha_hora, "motivo": datos.get("motivo", "")}
+            "telefono": taller["telefono"], "fecha_hora": fecha_hora, "motivo": datos.get("motivo", ""),
+            "estado": "activa"}
     CITAS.append(cita)
     return jsonify(cita), 201
 
@@ -150,6 +166,17 @@ def crear_cita():
 @app.get("/api/citas")
 def listar_citas():
     return jsonify(CITAS)
+
+
+@app.post("/api/citas/<int:folio>/cancelar")
+def cancelar_cita(folio: int):
+    cita = next((c for c in CITAS if c["folio"] == folio), None)
+    if cita is None:
+        return jsonify({"error": "Esa cita no existe"}), 404
+    if cita["estado"] == "cancelada":
+        return jsonify({"error": "Esa cita ya estaba cancelada", **cita}), 409
+    cita["estado"] = "cancelada"  # el horario vuelve a quedar libre
+    return jsonify(cita)
 
 
 def iniciar_en_segundo_plano() -> None:

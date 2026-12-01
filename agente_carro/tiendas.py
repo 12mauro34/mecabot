@@ -132,6 +132,20 @@ def buscar_talleres_api(especialidad: str) -> dict:
     return r.json()
 
 
+def cancelar_pedido_api(folio: int) -> dict:
+    asegurar_tienda_local()
+    r = requests.post(f"{TIENDA_URL}/api/pedidos/{folio}/cancelar", timeout=TIEMPO_MAX)
+    _log(f"RefaccionesMX POST /api/pedidos/{folio}/cancelar -> HTTP {r.status_code}")
+    return {"ok": r.ok, "http": r.status_code, **r.json()}
+
+
+def cancelar_cita_api(folio: int) -> dict:
+    asegurar_tienda_local()
+    r = requests.post(f"{TIENDA_URL}/api/citas/{folio}/cancelar", timeout=TIEMPO_MAX)
+    _log(f"RefaccionesMX POST /api/citas/{folio}/cancelar -> HTTP {r.status_code}")
+    return {"ok": r.ok, "http": r.status_code, **r.json()}
+
+
 def crear_cita_api(taller_id: str, fecha_hora: str, motivo: str) -> dict:
     asegurar_tienda_local()
     r = requests.post(f"{TIENDA_URL}/api/citas", timeout=TIEMPO_MAX,

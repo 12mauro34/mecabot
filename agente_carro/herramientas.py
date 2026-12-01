@@ -173,6 +173,46 @@ class Herramientas:
                                   "(urgencia), que puede revisar el mismo y cuando ir al taller. Si hay codigos "
                                   "relacionados, ofrece escanear el carro."}
 
+    # ------------------------------------------------------------------ #
+    # Cancelar compras y citas (humano en el ciclo: siempre se confirma)
+    # ------------------------------------------------------------------ #
+    def cancelar_compra(self, folio: int, preguntar: bool = True) -> dict:
+        activas = [c for c in self.memoria.compras() if c["estado"] == "activa" and c["folio"]]
+        compra = next((c for c in activas if c["folio"] == folio), None)
+        if compra is None:
+            return {"ok": False, "error": f"No hay una compra activa con folio {folio}.",
+                    "compras_activas": [{"folio": c["folio"], "pieza": c["pieza"], "tienda": c["tienda"]}
+                                        for c in activas]}
+        if preguntar and not self.confirmar(f"El agente quiere CANCELAR la compra {folio}: {compra['pieza']} - "
+                                            f"{compra['marca']}", f"{compra['tienda']} por ${compra['precio']:,.0f} MXN"):
+            return {"ok": False, "cancelado_por_usuario": True, "nota": "La compra sigue activa."}
+        return self._cancelar_en_api("compra", folio, tiendas.cancelar_pedido_api, self.memoria.cancelar_compra)
+
+    def cancelar_cita(self, folio: int, preguntar: bool = True) -> dict:
+        activas = [c for c in self.memoria.citas() if c["estado"] == "activa"]
+        cita = next((c for c in activas if c["folio"] == folio), None)
+        if cita is None:
+            return {"ok": False, "error": f"No hay una cita activa con folio {folio}.",
+                    "citas_activas": [{"folio": c["folio"], "taller": c["taller"], "fecha_hora": c["fecha_hora"]}
+                                      for c in activas]}
+        if preguntar and not self.confirmar(f"El agente quiere CANCELAR la cita {folio} en {cita['taller']}",
+                                            f"{cita['fecha_hora']} - {cita['motivo']}"):
+            return {"ok": False, "cancelado_por_usuario": True, "nota": "La cita sigue activa."}
+        return self._cancelar_en_api("cita", folio, tiendas.cancelar_cita_api, self.memoria.cancelar_cita)
+
+    def _cancelar_en_api(self, que: str, folio: int, api, en_memoria) -> dict:
+        try:
+            respuesta = api(folio)
+        except tiendas.requests.RequestException as e:
+            return {"ok": False, "error": f"La API de RefaccionesMX no respondio: {e}"}
+        nota = ""
+        if respuesta.get("http") == 404:  # la API se reinicio y ya no lo tiene: igual se cancela en la memoria
+            nota = "La tienda ya no tenia ese folio (se reinicio); se marco como cancelada en tu historial."
+        elif not respuesta.get("ok") and respuesta.get("http") != 409:
+            return {"ok": False, "error": respuesta.get("error", "No se pudo cancelar")}
+        en_memoria(folio)
+        return {"ok": True, "cancelada": que, "folio": folio, **({"nota": nota} if nota else {})}
+
     def revisar_mantenimiento(self) -> dict:
         """Que servicios le tocan al carro segun su kilometraje e historial."""
         carro = self.memoria.vehiculo()
@@ -301,7 +341,8 @@ class Herramientas:
         pedido = tiendas.pedir_tienda_local(opcion["sku"])  # POST /api/pedidos
         if not pedido["ok"]:
             return pedido
-        self.memoria.registrar_compra(opcion["pieza"], opcion["marca"], opcion["vendedor"], opcion["precio_mxn"])
+        self.memoria.registrar_compra(opcion["pieza"], opcion["marca"], opcion["vendedor"], opcion["precio_mxn"],
+                                      pedido.get("folio"))
         return {"ok": True, "pedido": pedido}
 
     # ------------------------------------------------------------------ #
@@ -475,6 +516,20 @@ DEFINICIONES = [
             "fecha_hora": {"type": "string", "description": "Exactamente como viene en los horarios, ej. 2026-11-25 09:00"},
             "motivo": {"type": "string", "description": "Codigos y problema, ej. P0420 catalizador"},
         }, ["taller_id", "fecha_hora", "motivo"]),
+    },
+    {
+        "name": "cancelar_compra",
+        "description": "Cancela un pedido de RefaccionesMX por su folio (los folios salen en ver_historial). "
+                       "El usuario confirma antes. Solo si el usuario pide cancelar una compra o pedido.",
+        "input_schema": _schema({"folio": {"type": "integer", "description": "Folio del pedido, ej. 1001"}},
+                                ["folio"]),
+    },
+    {
+        "name": "cancelar_cita",
+        "description": "Cancela una cita con un taller por su folio (los folios salen en ver_historial). "
+                       "El usuario confirma antes. Solo si el usuario pide cancelar una cita.",
+        "input_schema": _schema({"folio": {"type": "integer", "description": "Folio de la cita, ej. 5001"}},
+                                ["folio"]),
     },
     {
         "name": "consultar_guia",
