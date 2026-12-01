@@ -140,7 +140,7 @@ body { display: flex; flex-direction: column; }
 }
 .lista-conversaciones button:hover { background: var(--superficie-2); }
 .lista-conversaciones .actual { background: var(--acento-suave); border-color: var(--acento); }
-.conv-titulo { display: block; font-size: 14px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.conv-titulo { display: block; font-size: 14px; overflow-wrap: anywhere; }
 .conv-meta { display: block; font-size: 12px; color: var(--texto-suave); }
 
 /* ---------------- Chat ---------------- */
@@ -230,6 +230,66 @@ body { display: flex; flex-direction: column; }
 .etiqueta.doble-chequeo { color: var(--amarillo); }
 .etiqueta.bloqueado { color: var(--rojo); }
 .paso-texto { overflow-wrap: anywhere; }
+
+/* Tarjetas de precios */
+.ofertas {
+  margin-top: 12px;
+  border: 1px solid var(--borde);
+  border-radius: 12px;
+  padding: 12px;
+  background: var(--fondo);
+}
+.ofertas-titulo { font-weight: 700; margin-bottom: 4px; }
+.ofertas-tienda {
+  font-size: 11px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: .06em;
+  color: var(--texto-suave);
+  margin: 10px 0 6px;
+}
+.ofertas ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
+.oferta {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto auto;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 10px;
+  border-radius: 10px;
+  background: var(--superficie);
+  border: 1px solid var(--borde);
+}
+.oferta-titulo { font-size: 14px; font-weight: 600; overflow: hidden; text-overflow: ellipsis; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
+.oferta-meta { font-size: 12.5px; color: var(--texto-suave); }
+.oferta-precio { font-weight: 700; white-space: nowrap; }
+.insignia {
+  font-size: 11px;
+  font-weight: 700;
+  color: var(--verde);
+  border: 1px solid var(--verde);
+  border-radius: 999px;
+  padding: 0 6px;
+  margin-left: 4px;
+}
+.boton-oferta {
+  border: 0;
+  border-radius: 8px;
+  padding: 7px 12px;
+  font-size: 13px;
+  font-weight: 600;
+  text-decoration: none;
+  white-space: nowrap;
+  color: #fff !important;
+}
+.boton-oferta.comprar { background: var(--acento); }
+.boton-oferta.ebay { background: var(--azul); }
+.boton-oferta:hover { filter: brightness(1.1); }
+.ofertas-nota { font-size: 12px; color: var(--texto-suave); margin-top: 8px; }
+
+@media (max-width: 520px) {
+  .oferta { grid-template-columns: minmax(0, 1fr) auto; }
+  .oferta .boton-oferta { grid-column: 1 / -1; text-align: center; }
+}
 
 /* Pensando */
 .pensando .burbuja { width: min(680px, 100%); }

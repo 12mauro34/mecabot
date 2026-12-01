@@ -69,8 +69,42 @@ function quitarBienvenida() {
   $("#bienvenida")?.remove();
 }
 
+// Tarjetas de precios con los datos reales de las APIs (no dependen de lo que escriba el modelo)
+function htmlOfertas(pasos) {
+  const grupos = (pasos || []).filter((p) => p.tipo === "ofertas");
+  return grupos.map(({ datos }) => {
+    const locales = (datos.locales || []).map((o, i) => `
+      <li class="oferta">
+        <div class="oferta-info">
+          <div class="oferta-titulo">${escapar(o.marca)}${i === 0 ? ` <span class="insignia">Más barata</span>` : ""}</div>
+          <div class="oferta-meta">${escapar(o.vendedor)}${o.envio ? ` · ${escapar(o.envio)}` : ""}</div>
+        </div>
+        <div class="oferta-precio">${dinero(o.precio_mxn)}</div>
+        <button class="boton-oferta comprar" data-pieza="${escapar(datos.pieza)}" data-tienda="${escapar(o.vendedor)}">Comprar</button>
+      </li>`).join("");
+    const ebay = (datos.ebay || []).filter((e) => /^https:\/\/([a-z]+\.)?ebay\.com\//.test(e.url || "")).map((e) => `
+      <li class="oferta">
+        <div class="oferta-info">
+          <div class="oferta-titulo">${escapar(e.titulo)}</div>
+          <div class="oferta-meta">eBay${e.condicion ? ` · ${escapar(e.condicion)}` : ""} · US$${escapar(e.precio_usd)}</div>
+        </div>
+        <div class="oferta-precio">${e.precio_mxn_aprox ? `~${dinero(e.precio_mxn_aprox)}` : `US$${escapar(e.precio_usd)}`}</div>
+        <a class="boton-oferta ebay" href="${escapar(e.url)}" target="_blank" rel="noopener noreferrer">Ver en eBay ↗</a>
+      </li>`).join("");
+    return `
+      <div class="ofertas">
+        <div class="ofertas-titulo">💲 Precios: ${escapar(datos.pieza)}</div>
+        ${locales ? `<div class="ofertas-tienda">RefaccionesMX</div><ul>${locales}</ul>` : ""}
+        ${ebay ? `<div class="ofertas-tienda">eBay (EE.UU.)</div><ul>${ebay}</ul>
+                  <div class="ofertas-nota">Precios de eBay sin envío ni impuestos de importación.</div>`
+               : datos.nota_ebay ? `<div class="ofertas-nota">${escapar(datos.nota_ebay)}</div>` : ""}
+      </div>`;
+  }).join("");
+}
+
 function htmlPasos(pasos, abierto = false) {
-  if (!pasos || !pasos.length) return "";
+  pasos = (pasos || []).filter((p) => p.tipo !== "ofertas");
+  if (!pasos.length) return "";
   const items = pasos.map((p) => {
     const clase = p.tipo.replace(/\s+/g, "-");
     return `<li class="paso"><span class="etiqueta ${escapar(clase)}">${escapar(p.tipo)}</span>
@@ -95,7 +129,7 @@ function agregarMecabot(texto, pasos, fecha) {
   const div = document.createElement("div");
   div.className = "mensaje mecabot";
   div.innerHTML = `<div class="avatar">🔧</div>
-    <div class="burbuja">${markdown(texto)}${htmlPasos(pasos)}
+    <div class="burbuja">${markdown(texto)}${htmlOfertas(pasos)}${htmlPasos(pasos)}
     ${fecha ? `<div class="fecha-mensaje">${fechaBonita(fecha)}</div>` : ""}</div>`;
   mensajes.appendChild(div);
   bajarAlFinal();
@@ -310,9 +344,9 @@ async function cargarHistorial() {
     const v = h.vehiculo;
     tarjeta.className = "tarjeta-carro";
     tarjeta.innerHTML = `
-      <div class="nombre">🚗 ${escapar(v.marca)} ${escapar(v.modelo)} ${v.anio}</div>
+      <div class="nombre">${escapar(v.marca)} ${escapar(v.modelo)} ${v.anio}</div>
       <div class="km">${Number(v.km).toLocaleString("es-MX")} km</div>
-      ${h.aceite_recomendado ? `<div class="aceite">🛢️ Aceite: ${escapar(h.aceite_recomendado.tipo)} ·
+      ${h.aceite_recomendado ? `<div class="aceite">Aceite: ${escapar(h.aceite_recomendado.tipo)} ·
         ${h.aceite_recomendado.litros} L · cada ${Number(h.aceite_recomendado.cada_km).toLocaleString("es-MX")} km</div>` : ""}`;
   } else {
     tarjeta.className = "tarjeta-carro vacia";
@@ -393,6 +427,10 @@ $("#formulario").addEventListener("submit", (e) => {
 });
 mensajes.addEventListener("click", (e) => {
   if (e.target.matches(".sugerencias button")) enviar(e.target.textContent);
+  // "Comprar" en una tarjeta: se lo pide al agente, que igual pide confirmar con Si / No
+  if (e.target.matches(".boton-oferta.comprar")) {
+    enviar(`cómprame ${e.target.dataset.pieza} en ${e.target.dataset.tienda}`);
+  }
 });
 
 // ---------------------------------------------------------------- inicio

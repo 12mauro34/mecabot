@@ -236,6 +236,29 @@ class AgenteOllama:
         self.ultima_respuesta = bot[-1]["texto"] if bot else ""
         return guardados
 
+    def _guardar_ofertas(self, herramienta: str, resultado: str) -> None:
+        """Guarda los precios REALES que dieron las APIs (con los links de eBay), para que la
+        interfaz los muestre como tarjetas aunque el modelo no los escriba en su respuesta."""
+        try:
+            datos = json.loads(resultado)
+        except (TypeError, ValueError):
+            return
+        grupos = []
+        if herramienta == "buscar_precios":
+            locales = datos.get("refaccionesmx")
+            grupos.append({"pieza": datos.get("pieza", ""),
+                           "locales": locales.get("ofertas", []) if isinstance(locales, dict) else [],
+                           "ebay": (datos.get("ebay") or {}).get("resultados", []),
+                           "nota_ebay": (datos.get("ebay") or {}).get("nota", "")})
+        else:  # revisar_aceite: ofertas de aceite y filtro de la tienda local
+            for pieza, clave in (("aceite de motor", "donde_comprar_aceite"), ("filtro de aceite", "donde_comprar_filtro")):
+                if isinstance(datos.get(clave), list):
+                    grupos.append({"pieza": pieza, "locales": datos[clave], "ebay": [], "nota_ebay": ""})
+        for g in grupos:
+            if g["locales"] or g["ebay"]:
+                self.pasos = [p for p in self.pasos if not (p["tipo"] == "ofertas" and p["texto"] == g["pieza"])]
+                self.pasos.append({"tipo": "ofertas", "texto": g["pieza"], "datos": g})
+
     def _avisar(self, tipo: str, texto: str) -> None:
         self.pasos.append({"tipo": tipo, "texto": texto})
         self.avisar_fuera(tipo, texto)
@@ -350,6 +373,8 @@ class AgenteOllama:
                 except Exception as e:
                     resultado = f"Error: {e}. Revisa los argumentos e intenta de nuevo."
                 mensajes.append({"role": "tool", "content": resultado, "tool_name": nombre})
+                if nombre in ("buscar_precios", "revisar_aceite"):
+                    self._guardar_ofertas(nombre, resultado)
 
         self.ultima_respuesta = final
         memoria.guardar_mensaje(self.conversacion_id, "mecabot", final, self.pasos)
