@@ -290,7 +290,7 @@ async function cargarConversaciones() {
   lista.innerHTML = conversaciones.map((c) => `
     <li><button data-id="${c.id}" class="${c.id === actual ? "actual" : ""}">
       <span class="conv-titulo">${escapar(c.titulo)}</span>
-      <span class="conv-meta">${fechaBonita(c.fecha)} · ${c.mensajes} mensajes</span>
+      <span class="conv-meta">${c.carro ? `🚗 ${escapar(c.carro)} · ` : ""}${fechaBonita(c.fecha)} · ${c.mensajes} mensajes</span>
     </button></li>`).join("");
   lista.querySelectorAll("button").forEach((b) => (b.onclick = () => abrirConversacion(Number(b.dataset.id))));
   return actual;
@@ -312,6 +312,7 @@ async function abrirConversacion(id) {
     pintarConversacion(lista);
     mostrarPanel("chat");
     cargarConversaciones();
+    cargarHistorial();  // la conversacion puede ser de otro carro del garaje
   } catch (e) {
     alert(e.message);
   }
@@ -379,6 +380,13 @@ async function cargarHistorial() {
   }
   totalesPrevios = totales;
 
+  // Garaje: selector de carro (o "registrar otro")
+  const carro = $("#carro");
+  carro.innerHTML = h.vehiculos.map((v) =>
+    `<option value="${v.id}">${escapar(v.marca)} ${escapar(v.modelo)} ${v.anio}</option>`).join("")
+    + `<option value="">➕ Registrar otro carro</option>`;
+  carro.value = h.vehiculo ? String(h.vehiculo.id) : "";
+
   const select = $("#escenario");
   if (!select.options.length) {
     select.innerHTML = h.escenarios.map((e) => `<option value="${e}">${e.replace("_", " ")}</option>`).join("");
@@ -391,6 +399,27 @@ async function cargarHistorial() {
   modelo.textContent = `Ollama · ${h.modelo}`;
   modelo.className = "pastilla ok";
 }
+
+$("#carro").onchange = async (e) => {
+  if (consultando) {
+    alert("Espera a que MecaBot termine");
+    return cargarHistorial();
+  }
+  try {
+    await api("/api/vehiculo", { method: "POST", body: { id: e.target.value || null } });
+  } catch (error) {
+    alert(error.message);
+  }
+  // otro carro = conversacion nueva, para no mezclar los datos de los carros
+  mostrarBienvenida();
+  if (!e.target.value) {
+    entrada.value = "tengo un ";
+    entrada.focus();
+  }
+  mostrarPanel("chat");
+  cargarHistorial();
+  cargarConversaciones();
+};
 
 $("#escenario").onchange = async (e) => {
   try {

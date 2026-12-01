@@ -193,6 +193,7 @@ def historial():
     aceite = ACEITES.get((carro["marca"].lower(), carro["modelo"].lower()), ACEITE_GENERICO) if carro else None
     return jsonify({
         "vehiculo": carro,
+        "vehiculos": memoria.vehiculos(),
         "aceite_recomendado": aceite,
         "reparaciones": memoria.reparaciones(),
         "cambios_aceite": memoria.cambios_aceite(),
@@ -203,6 +204,21 @@ def historial():
         "modelo": MODELO,
         "ebay": tiendas.ebay_configurado(),
     })
+
+
+@app.post("/api/vehiculo")
+def cambiar_vehiculo():
+    """Garaje: elige con que carro trabajar (id) o ninguno (null) para registrar otro.
+    Empieza una conversacion nueva para que el agente no mezcle los carros."""
+    if estado.ocupado:
+        return jsonify({"error": "Espera a que MecaBot termine"}), 409
+    vehiculo_id = (request.get_json(silent=True) or {}).get("id")
+    try:
+        memoria.activar_vehiculo(int(vehiculo_id) if vehiculo_id else None)
+    except ValueError as e:
+        return jsonify({"error": str(e)}), 400
+    agente.nueva_conversacion()
+    return jsonify({"ok": True, "vehiculo": memoria.vehiculo()})
 
 
 @app.post("/api/escenario")

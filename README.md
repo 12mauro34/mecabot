@@ -56,7 +56,7 @@ El cerebro es un LLM (**Ollama** con `qwen2.5:7b`, gratis y local, u opcionalmen
 |---|---|---|
 | Entorno | el carro | Escenarios simulados: `sano`, `falla_encendido`, `mezcla_pobre`, `catalizador`, `electrico` |
 | Entradas / sensores | `escaner.py` | Escáner OBD-II: códigos de falla y datos en vivo (RPM, temperatura, voltaje, gasolina) |
-| Memoria | `memoria.py` | SQLite (`memoria_carro.db`): vehículo, reparaciones, cambios de aceite, compras, citas y conversaciones |
+| Memoria | `memoria.py` | SQLite (`memoria_carro.db`): garaje con varios carros; cada uno con sus reparaciones, cambios de aceite, compras, citas y conversaciones |
 | Razonamiento (LLM) | `cerebro_ollama.py`, `agente.py` | Ollama o Claude, en un ciclo pensar → usar herramienta → observar |
 | Herramientas | `herramientas.py`, `datos.py` | 14 herramientas (ver abajo) |
 | APIs | `tienda_api.py`, `tiendas.py` | RefaccionesMX (REST propia), eBay, Frankfurter, Ollama |
@@ -75,7 +75,7 @@ El cerebro es un LLM (**Ollama** con `qwen2.5:7b`, gratis y local, u opcionalmen
 | `agendar_cita` | Agenda con el taller (`POST /api/citas`) después de que confirmas |
 | `revisar_aceite` | Aceite recomendado para tu carro, litros, cuándo toca el cambio y dónde comprar aceite y filtro |
 | `revisar_mantenimiento` | Servicios que tocan según el kilometraje (frenos, filtro de aire, llantas, banda, etc.) |
-| `registrar_vehiculo` | Guarda marca, modelo, año y kilometraje |
+| `registrar_vehiculo` | Agrega un carro al garaje (marca, modelo, año y kilometraje) o actualiza sus km |
 | `registrar_reparacion` | Guarda una reparación que hiciste (km y costo) |
 | `registrar_cambio_aceite` | Guarda un cambio de aceite |
 | `ver_historial` | Muestra todo lo que se le ha hecho al carro: reparaciones, aceite, compras y citas |
@@ -146,6 +146,7 @@ Se abre sola en http://127.0.0.1:8000. Ahí puedes:
 - confirmar compras y citas con botones **Sí / No**,
 - ver y retomar **conversaciones anteriores**,
 - ver **Mi carro**: datos, aceite recomendado, citas, compras, reparaciones y cambios de aceite,
+- tener **varios carros** (garaje): arriba eliges con cuál trabajar, o *Registrar otro carro*; cada uno guarda su propio historial,
 - cambiar el escenario del escáner sin reiniciar.
 
 <a href="docs/assets/mecabot-web.jpg"><img src="docs/assets/mecabot-web.jpg" alt="Interfaz web de MecaBot" width="820"></a>

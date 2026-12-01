@@ -81,6 +81,7 @@ body { display: flex; flex-direction: column; }
   border: 1px solid var(--borde);
   border-radius: 8px;
   padding: 5px 8px;
+  max-width: 200px;
 }
 
 .pastilla {

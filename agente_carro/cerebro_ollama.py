@@ -301,7 +301,11 @@ class AgenteOllama:
 
     def cargar_conversacion(self, conversacion_id: int) -> list[dict]:
         """Retoma una conversacion guardada: el modelo vuelve a ver lo que se hablo."""
-        guardados = self.herramientas.memoria.mensajes(conversacion_id)
+        memoria = self.herramientas.memoria
+        guardados = memoria.mensajes(conversacion_id)
+        carro = memoria.carro_de_conversacion(conversacion_id)
+        if carro:  # al abrir una conversacion vieja, vuelve su carro
+            memoria.activar_vehiculo(carro)
         self.nueva_conversacion()
         self.conversacion_id = conversacion_id
         for m in guardados:
@@ -456,6 +460,7 @@ class AgenteOllama:
 
         self.ultima_respuesta = final
         memoria.guardar_mensaje(self.conversacion_id, "mecabot", final, self.pasos)
+        memoria.ligar_conversacion(self.conversacion_id)  # por si registro un carro en este turno
         return final
 
 
