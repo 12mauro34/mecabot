@@ -21,22 +21,34 @@ OPCIONES = {
 
 # VERIFICADOR: los modelos chicos a veces contestan "de memoria" sin usar la herramienta.
 # Si el usuario pide algo y no se uso la herramienta, el agente obliga al modelo a usarla.
+# Frases de cosas que el usuario YA HIZO (para guardarlas en memoria). Aceptan errores comunes: hize, hise...
+VEHICULO_DICHO = (r"\b(tengo|traigo|manejo|compr[eé])\b.{0,15}\b(un|una)\b.*\b(19|20)\d\d\b"
+                  r"|registr\w*.{0,40}(carro|auto|coche|veh[ií]culo|camioneta)"
+                  r"|(mi|el) (carro|auto|coche|veh[ií]culo) es (un|una)\b"
+                  r"|cambi\w* (de|mi|el) (carro|auto|coche|veh[ií]culo)")
+ACEITE_HECHO = (r"(cambi[eé]|cambiaron|hi[csz]e|hizo|hicieron|puse|pusieron|le (di|dieron)).{0,40}aceite"
+                r"|aceite.{0,30}(cambi[eé]|cambiaron|puse|pusieron|hi[csz]e)")
+MANTENIMIENTO_HECHO = (r"(\bd[ií]\b|dieron|hi[csz]e|hicieron|llev[eé]|hizo).{0,30}"
+                       r"(mantenimiento|servicio|afinaci[oó]n|afine)")
+REPARACION_HECHA = (r"(ya |hoy )?(cambi[eé]|repar[eé]|arregl[eé]|instal[eé]|me (cambiaron|repararon|arreglaron))\b"
+                    r"(?!.{0,30}aceite)|" + MANTENIMIENTO_HECHO)
+
 VERIFICACIONES = [
     # (patron en lo que pide el usuario, herramienta que debio usar)
-    (r"\btengo (un|una)\b.*\b(19|20)\d\d\b", "registrar_vehiculo"),
+    (VEHICULO_DICHO, "registrar_vehiculo"),
+    (ACEITE_HECHO, "registrar_cambio_aceite"),
+    (REPARACION_HECHA, "registrar_reparacion"),
     (r"escane|diagn|qu[eé] (tiene|le pasa)|c[oó]digo|check engine|falla", "leer_escaner"),
-    (r"precio|\bcuest[ae]n?\b|\bcosto\b|cu\w*nto (sale|salen)|d[oó]nde (compro|comprar)", "buscar_precios"),
+    (r"precio|\bcuest[ae]n?\b|cu\w*nto (sale|salen)|d[oó]nde (compro|comprar)", "buscar_precios"),
     (r"aceite", "revisar_aceite"),
     (r"historial|qu[eé] le (he|hemos) (hecho|arreglado)|reparaciones", "ver_historial"),
     (r"\bc[oó]mpra(la|lo|las|los|me|r)?\b|p[ií]de(la|lo|las|los)|\bpedido\b", "comprar_pieza"),
-    (r"(ya |hoy )?(cambi[eé]|repar[eé]|arregl[eé]|instal[eé]|me (cambiaron|repararon|arreglaron))\b"
-     r"(?!.{0,30}aceite)", "registrar_reparacion"),
-    (r"(ya |hoy )?(cambi[eé]|me cambiaron|hice el cambio de).{0,30}aceite", "registrar_cambio_aceite"),
     (r"mec[aá]nico|taller", "buscar_talleres"),
     (r"\bcita\b|ag[eé]nda", "agendar_cita"),
     (r"seguir manejando|puedo manejar|urgente|peligro", "evaluar_urgencia"),
-    (r"mantenimiento|servicio|qu[eé] le toca", "revisar_mantenimiento"),
-    (r"mantenimiento|qu[eé] le toca", "revisar_aceite"),
+    (r"qu[eé] (mantenimiento|servicio)|le toca|me toca|necesita (mantenimiento|servicio)|mantenimiento.*\?",
+     "revisar_mantenimiento"),
+    (r"qu[eé] mantenimiento|le toca|me toca", "revisar_aceite"),
 ]
 
 # Si ya se uso la primera, ya no se exige la segunda (ej. si ya agendo, no hace falta volver a buscar talleres)
@@ -47,7 +59,10 @@ PISTAS = {
     "comprar_pieza": "La herramienta comprar_pieza YA le pide confirmacion al usuario; llamala directamente.",
     "agendar_cita": "La herramienta agendar_cita YA le pide confirmacion al usuario; usa un taller_id y un "
                     "horario que vengan de buscar_talleres.",
-    "registrar_reparacion": "Guarda la reparacion con los km y el costo que dijo el usuario.",
+    "registrar_reparacion": "Guarda la reparacion o el mantenimiento con los km y el costo que dijo el usuario "
+                            "(si no dijo km, usa los km del carro guardado; si no dijo costo, usa 0).",
+    "registrar_cambio_aceite": "Guarda el cambio de aceite. Si no dijo km, usa los km del carro guardado; "
+                               "si no dijo el tipo, usa el aceite recomendado para su carro.",
     "registrar_vehiculo": "El usuario dijo que carro tiene: guardalo PRIMERO (marca, modelo, anio, km) y "
                           "despues repite lo que haga falta (por ejemplo buscar_precios) con el carro correcto.",
 }
@@ -58,10 +73,69 @@ ANUNCIO = re.compile(r"^\W*(perfecto,? )?(buscando|revisando|consultando|voy a|v
                      r"un momento|d[eé]jame)|\.\.\.\s*$", re.I)
 
 
-def _argumentos_forzados(nombre: str, texto_usuario: str, schema: dict) -> dict | None:
+MARCAS = {"nissan": "Nissan", "chevrolet": "Chevrolet", "chevy": "Chevrolet", "volkswagen": "Volkswagen",
+          "vw": "Volkswagen", "toyota": "Toyota", "honda": "Honda", "ford": "Ford", "mazda": "Mazda", "kia": "Kia",
+          "hyundai": "Hyundai", "seat": "SEAT", "renault": "Renault", "mitsubishi": "Mitsubishi", "suzuki": "Suzuki",
+          "peugeot": "Peugeot", "jeep": "Jeep", "dodge": "Dodge", "chrysler": "Chrysler", "ram": "RAM", "bmw": "BMW",
+          "mercedes": "Mercedes-Benz", "audi": "Audi", "fiat": "Fiat", "subaru": "Subaru", "mg": "MG", "byd": "BYD"}
+
+
+def _km(texto: str) -> int | None:
+    """'85,200 km', '85200 kilometros', 'a los 85 mil' -> 85200"""
+    m = re.search(r"(\d{1,3}(?:[,. ]\d{3})+|\d+)\s*(mil\b)?\s*(km|kms|kil[oó]metros)\b", texto, re.I) \
+        or re.search(r"\b(\d{1,3}(?:[,.]\d{3})+)\b", texto) or re.search(r"a los (\d+)\s*(mil)\b", texto, re.I)
+    if not m:
+        return None
+    numero = int(re.sub(r"[,. ]", "", m.group(1)))
+    return numero * 1000 if (m.lastindex or 0) >= 2 and m.group(2) and m.group(2).lower() == "mil" else numero
+
+
+def _costo(texto: str) -> float:
+    m = re.search(r"\$\s*([\d,]+(?:\.\d+)?)|([\d,]+(?:\.\d+)?)\s*(pesos|mxn)|cost[oóa]\w*\s+(?:de\s+)?\$?([\d,]+)",
+                  texto, re.I)
+    if not m:
+        return 0
+    return float(next(g for g in (m.group(1), m.group(2), m.group(4)) if g).replace(",", ""))
+
+
+def _vehiculo(texto: str) -> dict | None:
+    """'tengo un Toyota Corolla 2015 con 168,900 km' -> marca, modelo, anio, km"""
+    m = re.search(r"\b(" + "|".join(MARCAS) + r")\s+([a-z0-9-]+)", texto, re.I)
+    anio = re.search(r"\b(19[89]\d|20[0-4]\d)\b(?!\s*(km|kms|kil))", texto, re.I)
+    km = _km(texto)
+    if not (m and anio and km):
+        return None
+    return {"marca": MARCAS[m.group(1).lower()], "modelo": m.group(2).capitalize(),
+            "anio": int(anio.group(1)), "km": km}
+
+
+def _argumentos_forzados(nombre: str, texto_usuario: str, schema: dict, carro: dict | None = None,
+                         anteriores: str = "") -> dict | None:
     """Si el modelo se niega a usar una herramienta, el agente la ejecuta solo, cuando sabe los argumentos."""
     if not schema.get("required"):
         return {}
+    if nombre == "registrar_vehiculo":  # los datos pueden venir en un mensaje anterior ("si, registralo")
+        return _vehiculo(texto_usuario) or _vehiculo(anteriores)
+    if nombre == "registrar_cambio_aceite":
+        km = _km(texto_usuario) or (carro or {}).get("km")
+        if not km:
+            return None
+        tipo = re.search(r"\b\d{1,2}w-?\d{2}\b[^,.]*", texto_usuario, re.I)
+        if tipo:
+            tipo = tipo.group(0).strip()
+        elif carro:
+            from datos import ACEITE_GENERICO, ACEITES
+            tipo = ACEITES.get((carro["marca"].lower(), carro["modelo"].lower()), ACEITE_GENERICO)["tipo"]
+        return {"km": km, "tipo_aceite": tipo or "no especificado"}
+    if nombre == "registrar_reparacion":
+        km = _km(texto_usuario) or (carro or {}).get("km")
+        if not km:
+            return None
+        if re.search(MANTENIMIENTO_HECHO, texto_usuario, re.I):
+            descripcion = "Mantenimiento / servicio: " + texto_usuario.splitlines()[0][:120]
+        else:
+            descripcion = texto_usuario.splitlines()[0][:120]
+        return {"descripcion": descripcion, "km": km, "codigo": "", "costo": _costo(texto_usuario)}
     if nombre == "buscar_precios":
         from herramientas import pieza_mencionada
         pieza = pieza_mencionada(texto_usuario)
@@ -85,8 +159,9 @@ def _herramienta_faltante(texto_usuario: str, usadas: set[str], avisos: set[str]
 # PERMISOS: las herramientas que GUARDAN cosas en memoria solo se usan si el usuario lo dijo.
 # Asi el modelo no inventa reparaciones ni cambios de aceite.
 PERMISOS = {
-    "registrar_cambio_aceite": r"(cambi[eé]|me cambiaron|hice el cambio de).{0,30}aceite|aceite.{0,30}(cambi[eé]|puse)",
-    "registrar_reparacion": r"\b(ya )?(cambi[eé]|repar[eé]|arregl[eé]|puse|instal[eé]|me (cambiaron|repararon|arreglaron))",
+    "registrar_cambio_aceite": ACEITE_HECHO,
+    "registrar_reparacion": r"\b(ya )?(cambi[eé]|repar[eé]|arregl[eé]|puse|instal[eé]|me (cambiaron|repararon|arreglaron))"
+                            r"|" + MANTENIMIENTO_HECHO,
     "borrar_codigos": r"borra|apaga|quita",
     "comprar_pieza": r"\bc[oó]mpra|p[ií]de|ordena|\bpedido\b",
 }
@@ -312,7 +387,10 @@ class AgenteOllama:
 
                 # Ya se le aviso y aun asi no la uso: el agente la ejecuta directamente
                 ignoradas = [h for h in avisos if h not in usadas]
-                forzadas = [(h, _argumentos_forzados(h, verificar, schemas[h])) for h in ignoradas]
+                anteriores = " ".join(m["content"] for m in mensajes[-12:-1]
+                                      if isinstance(m, dict) and m.get("role") == "user")
+                forzadas = [(h, _argumentos_forzados(h, verificar, schemas[h], memoria.vehiculo(), anteriores))
+                            for h in ignoradas]
                 forzadas = [(h, a) for h, a in forzadas if a is not None]
                 if forzadas:
                     mensajes.pop()  # se descarta la respuesta sin datos
