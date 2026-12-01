@@ -56,11 +56,11 @@ El cerebro es un LLM (**Ollama** con `qwen2.5:7b`, gratis y local, u opcionalmen
 |---|---|---|
 | Entorno | el carro | Escenarios simulados: `sano`, `falla_encendido`, `mezcla_pobre`, `catalizador`, `electrico` |
 | Entradas / sensores | `escaner.py` | Escáner OBD-II: códigos de falla y datos en vivo (RPM, temperatura, voltaje, gasolina) |
-| Memoria | `memoria.py` | SQLite (`memoria_carro.db`): vehículo, reparaciones, cambios de aceite, compras, citas |
+| Memoria | `memoria.py` | SQLite (`memoria_carro.db`): vehículo, reparaciones, cambios de aceite, compras, citas y conversaciones |
 | Razonamiento (LLM) | `cerebro_ollama.py`, `agente.py` | Ollama o Claude, en un ciclo pensar → usar herramienta → observar |
 | Herramientas | `herramientas.py`, `datos.py` | 14 herramientas (ver abajo) |
 | APIs | `tienda_api.py`, `tiendas.py` | RefaccionesMX (REST propia), eBay, Frankfurter, Ollama |
-| Salida | terminal | Diagnóstico, recomendación, precios, pedidos y citas |
+| Salida | `web.py` + `interfaz/`, o la terminal | Diagnóstico, recomendación, precios, pedidos y citas |
 
 ## Descripción de herramientas
 
@@ -134,6 +134,24 @@ ollama pull qwen2.5:7b
 
 ### 2. Correr el agente
 
+**Interfaz web (recomendada):** chat, historial de conversaciones y datos del carro en el navegador.
+
+```powershell
+python web.py --escenario electrico
+```
+
+Se abre sola en http://127.0.0.1:8000. Ahí puedes:
+
+- platicar con MecaBot y ver en vivo los **pasos del agente** (`herramienta`, `API`, `verificador`, `doble chequeo`, `bloqueado`),
+- confirmar compras y citas con botones **Sí / No**,
+- ver y retomar **conversaciones anteriores**,
+- ver **Mi carro**: datos, aceite recomendado, citas, compras, reparaciones y cambios de aceite,
+- cambiar el escenario del escáner sin reiniciar.
+
+<a href="docs/assets/mecabot-web.jpg"><img src="docs/assets/mecabot-web.jpg" alt="Interfaz web de MecaBot" width="820"></a>
+
+**En la terminal:**
+
 ```powershell
 python agente.py --escenario falla_encendido
 ```
@@ -154,7 +172,7 @@ python agente.py --modelo claude --escenario electrico
 
 ### 3. Qué preguntarle
 
-Escribe después de `Tu:`:
+Escribe en el chat de la página (o después de `Tu:` en la terminal):
 
 1. `tengo un Nissan Versa 2018 con 85,000 km, escanea mi carro y dime qué tiene`
 2. `si` (cuando ofrezca buscar un taller)
@@ -206,6 +224,8 @@ agente/
     ├── datos.py             # códigos OBD, catálogo de piezas, aceites, talleres, mantenimiento
     ├── tienda_api.py        # API REST RefaccionesMX (Flask)
     ├── tiendas.py           # clientes de RefaccionesMX, eBay y Frankfurter
+    ├── web.py               # interfaz web: chat + historial (Flask, puerto 8000)
+    ├── interfaz/            # página de la interfaz (HTML, CSS, JavaScript)
     ├── probar_ebay.py       # prueba rápida de las claves de eBay
     ├── modelos de carros.md # 5 carros de ejemplo
     └── requirements.txt

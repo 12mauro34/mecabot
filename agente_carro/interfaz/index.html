@@ -1,0 +1,87 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>MecaBot</title>
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><circle cx='50' cy='50' r='46' fill='%23e8361d'/><circle cx='50' cy='50' r='18' fill='none' stroke='white' stroke-width='9'/></svg>">
+  <link rel="stylesheet" href="/interfaz/estilos.css">
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/marked/12.0.2/marked.min.js" defer></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/dompurify/3.1.6/purify.min.js" defer></script>
+  <script src="/interfaz/app.js" defer></script>
+</head>
+<body>
+  <header class="barra">
+    <div class="marca">
+      <svg viewBox="0 0 100 100" aria-hidden="true"><circle cx="50" cy="50" r="46" class="marca-circulo"/><circle cx="50" cy="50" r="18" fill="none" stroke="#fff" stroke-width="9"/></svg>
+      <span>Meca<b>Bot</b></span>
+    </div>
+    <nav class="pestanas" aria-label="Secciones">
+      <button data-panel="conversaciones">Conversaciones</button>
+      <button data-panel="chat" class="activa">Chat</button>
+      <button data-panel="carro">Mi carro</button>
+    </nav>
+    <div class="estado-barra">
+      <label class="escenario">
+        <span>Escenario</span>
+        <select id="escenario" title="Falla simulada del carro"></select>
+      </label>
+      <span id="pastilla-ebay" class="pastilla" title="API de eBay"></span>
+      <span id="pastilla-modelo" class="pastilla" title="Cerebro del agente"></span>
+    </div>
+  </header>
+
+  <main class="tablero">
+    <!-- Conversaciones guardadas -->
+    <aside class="panel" id="panel-conversaciones">
+      <button id="nueva" class="boton-principal">+ Nueva conversación</button>
+      <h2>Historial de conversaciones</h2>
+      <ul id="lista-conversaciones" class="lista-conversaciones"></ul>
+    </aside>
+
+    <!-- Chat -->
+    <section class="panel chat activo" id="panel-chat">
+      <div id="mensajes" class="mensajes" aria-live="polite">
+        <div id="bienvenida" class="bienvenida">
+          <h1>¿Qué le pasa a tu carro?</h1>
+          <p>MecaBot lee el escáner, razona qué tiene, compara precios, agenda al taller y recuerda todo.</p>
+          <div class="sugerencias">
+            <button>tengo un Nissan Versa 2018 con 85,000 km, escanea mi carro y dime qué tiene</button>
+            <button>¿puedo seguir manejando?</button>
+            <button>cómprame las bujías más baratas</button>
+            <button>¿qué mantenimiento le toca?</button>
+            <button>¿qué le he hecho a mi carro?</button>
+          </div>
+        </div>
+      </div>
+      <form id="formulario" class="formulario">
+        <textarea id="entrada" rows="1" placeholder="Escribe tu pregunta…" autocomplete="off"></textarea>
+        <button id="enviar" type="submit" aria-label="Enviar">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 20.5 21 12 3 3.5v6.6l12 1.9-12 1.9z"/></svg>
+        </button>
+      </form>
+    </section>
+
+    <!-- Historial del carro -->
+    <aside class="panel" id="panel-carro">
+      <div id="tarjeta-carro" class="tarjeta-carro"></div>
+      <section class="seccion">
+        <h2>📅 Citas con mecánico</h2>
+        <ul id="lista-citas" class="lista-datos"></ul>
+      </section>
+      <section class="seccion">
+        <h2>🛒 Compras</h2>
+        <ul id="lista-compras" class="lista-datos"></ul>
+      </section>
+      <section class="seccion">
+        <h2>🔧 Reparaciones</h2>
+        <ul id="lista-reparaciones" class="lista-datos"></ul>
+      </section>
+      <section class="seccion">
+        <h2>🛢️ Cambios de aceite</h2>
+        <ul id="lista-aceite" class="lista-datos"></ul>
+      </section>
+    </aside>
+  </main>
+</body>
+</html>

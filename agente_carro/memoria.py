@@ -5,9 +5,10 @@ Guarda el carro, las reparaciones, los cambios de aceite y las compras, para
 que el agente "se acuerde" aunque cierres el programa.
 """
 
+import json
 import os
 import sqlite3
-from datetime import date
+from datetime import date, datetime
 from pathlib import Path
 
 RUTA_DB = Path(os.environ.get("MEMORIA_DB") or Path(__file__).with_name("memoria_carro.db"))
@@ -15,7 +16,8 @@ RUTA_DB = Path(os.environ.get("MEMORIA_DB") or Path(__file__).with_name("memoria
 
 class Memoria:
     def __init__(self, ruta: Path = RUTA_DB):
-        self.con = sqlite3.connect(ruta)
+        # check_same_thread=False: la interfaz web usa la memoria desde varios hilos
+        self.con = sqlite3.connect(ruta, check_same_thread=False)
         self.con.row_factory = sqlite3.Row
         self.con.executescript(
             """
@@ -38,6 +40,14 @@ class Memoria:
             CREATE TABLE IF NOT EXISTS citas (
                 id INTEGER PRIMARY KEY AUTOINCREMENT,
                 folio INTEGER, taller TEXT, telefono TEXT, fecha_hora TEXT, motivo TEXT
+            );
+            CREATE TABLE IF NOT EXISTS conversaciones (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                fecha TEXT, titulo TEXT
+            );
+            CREATE TABLE IF NOT EXISTS mensajes (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                conversacion_id INTEGER, fecha TEXT, rol TEXT, texto TEXT, pasos TEXT
             );
             """
         )
@@ -108,3 +118,36 @@ class Memoria:
     def compras(self) -> list[dict]:
         filas = self.con.execute("SELECT fecha, pieza, marca, tienda, precio FROM compras ORDER BY id")
         return [dict(f) for f in filas]
+
+    def cambios_aceite(self) -> list[dict]:
+        filas = self.con.execute("SELECT fecha, km, tipo_aceite FROM cambios_aceite ORDER BY id")
+        return [dict(f) for f in filas]
+
+    # ---- conversaciones (lo que se ha hablado con el agente) --------------
+    def nueva_conversacion(self, primer_mensaje: str) -> int:
+        titulo = primer_mensaje.strip().replace("\n", " ")
+        titulo = titulo[:60] + ("..." if len(titulo) > 60 else "")
+        cursor = self.con.execute("INSERT INTO conversaciones (fecha, titulo) VALUES (?, ?)",
+                                  (datetime.now().isoformat(timespec="minutes"), titulo))
+        self.con.commit()
+        return cursor.lastrowid
+
+    def guardar_mensaje(self, conversacion_id: int, rol: str, texto: str, pasos: list | None = None) -> None:
+        self.con.execute(
+            "INSERT INTO mensajes (conversacion_id, fecha, rol, texto, pasos) VALUES (?, ?, ?, ?, ?)",
+            (conversacion_id, datetime.now().isoformat(timespec="minutes"), rol, texto,
+             json.dumps(pasos or [], ensure_ascii=False)),
+        )
+        self.con.commit()
+
+    def conversaciones(self) -> list[dict]:
+        filas = self.con.execute(
+            "SELECT c.id, c.fecha, c.titulo, COUNT(m.id) AS mensajes FROM conversaciones c "
+            "LEFT JOIN mensajes m ON m.conversacion_id = c.id GROUP BY c.id ORDER BY c.id DESC")
+        return [dict(f) for f in filas]
+
+    def mensajes(self, conversacion_id: int) -> list[dict]:
+        filas = self.con.execute(
+            "SELECT fecha, rol, texto, pasos FROM mensajes WHERE conversacion_id = ? ORDER BY id",
+            (conversacion_id,))
+        return [{**dict(f), "pasos": json.loads(f["pasos"] or "[]")} for f in filas]

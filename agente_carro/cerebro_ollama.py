@@ -187,9 +187,9 @@ def _texto_a_verificar(texto: str, ultima_respuesta: str) -> str:
     return texto
 
 
-def modo_ollama(herramientas, definiciones: list[dict], instrucciones: str) -> None:
+def revisar_ollama() -> None:
+    """Revisa que Ollama este abierto y que el modelo este descargado."""
     import ollama
-
     try:
         disponibles = {m.model for m in ollama.list().models}
     except ConnectionError:
@@ -197,43 +197,77 @@ def modo_ollama(herramientas, definiciones: list[dict], instrucciones: str) -> N
     if not any(m.startswith(MODELO) for m in disponibles):
         raise SystemExit(f"Falta el modelo. Corre en la terminal:  ollama pull {MODELO}")
 
-    tools = _herramientas_ollama(definiciones)
-    schemas = {d["name"]: d["input_schema"] for d in definiciones}
-    mensajes = [{"role": "system", "content": instrucciones}]
 
-    print(f"Cerebro: Ollama ({MODELO}) en tu computadora.")
-    print("Escribe tu pregunta (o 'salir'). Ejemplos:")
-    print("  - tengo un Nissan Versa 2018 con 85,000 km, escanea mi carro y dime que tiene")
-    print("  - cuanto cuestan las bujias y donde estan mas baratas?")
-    print("  - me toca cambio de aceite?\n")
+def _avisar_en_terminal(tipo: str, texto: str) -> None:
+    print(f"  [{tipo}] {texto}")
 
-    ultima_respuesta = ""
-    while True:
-        try:
-            texto = input("Tu: ").strip().lstrip("﻿")
-        except (EOFError, KeyboardInterrupt):
-            break
-        if texto.lower() in ("salir", "exit", "q"):
-            break
-        if not texto:
-            continue
+
+class AgenteOllama:
+    """El ciclo del agente (pensar -> usar herramienta -> observar) para un turno.
+    Lo usan la terminal (modo_ollama) y la interfaz web (web.py)."""
+
+    def __init__(self, herramientas, definiciones: list[dict], instrucciones: str, avisar=None):
+        import tiendas
+
+        self.herramientas = herramientas
+        self.instrucciones = instrucciones
+        self.tools = _herramientas_ollama(definiciones)
+        self.schemas = {d["name"]: d["input_schema"] for d in definiciones}
+        self.avisar_fuera = avisar or _avisar_en_terminal
+        self.pasos: list[dict] = []
+        tiendas.avisar = lambda mensaje: self._avisar("API", mensaje)  # los [API] tambien son pasos
+        self.nueva_conversacion()
+
+    # ---- conversaciones (se guardan en la memoria) -------------------------
+    def nueva_conversacion(self) -> None:
+        self.mensajes = [{"role": "system", "content": self.instrucciones}]
+        self.ultima_respuesta = ""
+        self.conversacion_id = None
+
+    def cargar_conversacion(self, conversacion_id: int) -> list[dict]:
+        """Retoma una conversacion guardada: el modelo vuelve a ver lo que se hablo."""
+        guardados = self.herramientas.memoria.mensajes(conversacion_id)
+        self.nueva_conversacion()
+        self.conversacion_id = conversacion_id
+        for m in guardados:
+            self.mensajes.append({"role": "user" if m["rol"] == "usuario" else "assistant",
+                                  "content": m["texto"]})
+        bot = [m for m in guardados if m["rol"] == "mecabot"]
+        self.ultima_respuesta = bot[-1]["texto"] if bot else ""
+        return guardados
+
+    def _avisar(self, tipo: str, texto: str) -> None:
+        self.pasos.append({"tipo": tipo, "texto": texto})
+        self.avisar_fuera(tipo, texto)
+
+    # ---- un turno -----------------------------------------------------------
+    def responder(self, texto: str) -> str:
+        import ollama
+
+        herramientas, mensajes, schemas = self.herramientas, self.mensajes, self.schemas
+        memoria = herramientas.memoria
+        if self.conversacion_id is None:
+            self.conversacion_id = memoria.nueva_conversacion(texto)
+        memoria.guardar_mensaje(self.conversacion_id, "usuario", texto)
+        self.pasos = []
 
         # Contexto para que el modelo no invente datos del carro
-        carro = herramientas.memoria.vehiculo()
+        carro = memoria.vehiculo()
         contexto = (f"(Carro guardado en memoria: {carro['marca']} {carro['modelo']} {carro['anio']}, "
                     f"{carro['km']} km)" if carro else "(No hay carro guardado en memoria todavia)")
         mensajes.append({"role": "user", "content": f"{texto}\n\n{contexto}"})
-        verificar = _texto_a_verificar(texto, ultima_respuesta)  # "si" -> acepta la ultima pregunta
+        verificar = _texto_a_verificar(texto, self.ultima_respuesta)  # "si" -> acepta la ultima pregunta
 
         usadas: set[str] = set()
         avisos: set[str] = set()
         herramientas.nuevo_turno()
         rondas_chequeo = 0
         anuncio_avisado = False
+        final = "Me hice bolas con esa pregunta. Intenta decirla mas sencilla."
 
         # Ciclo del agente: pensar -> usar herramienta -> observar -> repetir
         for _ in range(MAX_PASOS):
-            respuesta = ollama.chat(model=MODELO, messages=mensajes, tools=tools, options=OPCIONES)
+            respuesta = ollama.chat(model=MODELO, messages=mensajes, tools=self.tools, options=OPCIONES)
             mensaje = respuesta.message
 
             if mensaje.tool_calls:
@@ -247,7 +281,7 @@ def modo_ollama(herramientas, definiciones: list[dict], instrucciones: str) -> N
                 if ANUNCIO.search(mensaje.content or "") and not anuncio_avisado:
                     anuncio_avisado = True
                     mensajes.pop()
-                    print("  [verificador] el modelo dijo que lo haria pero no uso la herramienta")
+                    self._avisar("verificador", "el modelo dijo que lo haria pero no uso la herramienta")
                     mensajes.append({"role": "user", "content":
                                      "(Aviso del sistema: no escribas que lo vas a hacer; llama la herramienta "
                                      "ahora y despues contesta con los resultados.)"})
@@ -260,7 +294,7 @@ def modo_ollama(herramientas, definiciones: list[dict], instrucciones: str) -> N
                 if forzadas:
                     mensajes.pop()  # se descarta la respuesta sin datos
                     for h, _ in forzadas:
-                        print(f"  [verificador] el modelo ignoro el aviso; el agente ejecuta {h} directamente")
+                        self._avisar("verificador", f"el modelo ignoro el aviso; el agente ejecuta {h} directamente")
                     mensajes.append({"role": "assistant", "content": "", "tool_calls":
                                      [{"function": {"name": h, "arguments": a}} for h, a in forzadas]})
                     llamadas = forzadas
@@ -269,7 +303,7 @@ def modo_ollama(herramientas, definiciones: list[dict], instrucciones: str) -> N
                 faltante = _herramienta_faltante(verificar, usadas, avisos)
                 if faltante:  # solo se le avisa una vez por herramienta
                     avisos.add(faltante)
-                    print(f"  [verificador] el modelo no uso {faltante}; se le pide que la use")
+                    self._avisar("verificador", f"el modelo no uso {faltante}; se le pide que la use")
                     mensajes.append({"role": "user", "content":
                                      f"(Aviso del sistema: no usaste la herramienta {faltante}. "
                                      f"Usala ahora; no contestes de memoria. {PISTAS.get(faltante, '')})"})
@@ -282,41 +316,63 @@ def modo_ollama(herramientas, definiciones: list[dict], instrucciones: str) -> N
                     # el modelo ya tuvo su oportunidad: el agente completa lo que falta el mismo
                     rondas_chequeo += 1
                     mensajes.pop()  # se descarta la respuesta incompleta (podria traer datos inventados)
-                    print(f"  [doble chequeo] el agente completa lo que falto: {'; '.join(textos)}")
+                    self._avisar("doble chequeo", f"el agente completa lo que falto: {'; '.join(textos)}")
                     llamadas = [(h, a) for _, h, a in pendientes]
                     mensajes.append({"role": "assistant", "content": "", "tool_calls":
                                      [{"function": {"name": h, "arguments": a}} for h, a in llamadas]})
                 elif pendientes and rondas_chequeo == 0:
                     rondas_chequeo += 1
-                    pendientes = textos
-                    print(f"  [doble chequeo] falta: {'; '.join(pendientes)}")
+                    self._avisar("doble chequeo", f"falta: {'; '.join(textos)}")
                     mensajes.append({"role": "user", "content":
                                      "(Doble chequeo del sistema: antes de contestar te falto usar: "
-                                     + "; ".join(pendientes) + ". Hazlo ahora y luego da la respuesta "
+                                     + "; ".join(textos) + ". Hazlo ahora y luego da la respuesta "
                                      "completa: que tiene, si puede manejar, que puede arreglar el mismo, "
                                      "que necesita mecanico (con el taller recomendado) y precios.)"})
                     continue
                 if not llamadas:
                     if rondas_chequeo:
-                        print("  [doble chequeo] completo" if not pendientes
-                              else f"  [doble chequeo] quedo pendiente: {'; '.join(textos)}")
-                    print(f"\nMecaBot: {mensaje.content}\n")
-                    ultima_respuesta = mensaje.content or ""
+                        self._avisar("doble chequeo", "completo" if not pendientes
+                                     else f"quedo pendiente: {'; '.join(textos)}")
+                    final = mensaje.content or ""
                     break
 
             for nombre, argumentos in llamadas:
                 usadas.add(nombre)
                 args = _corregir_tipos(argumentos, schemas.get(nombre, {"properties": {}}))
                 if not _permitida(nombre, [verificar]):
-                    print(f"  [bloqueado] {nombre}: el usuario no pidio eso")
+                    self._avisar("bloqueado", f"{nombre}: el usuario no pidio eso")
                     mensajes.append({"role": "tool", "tool_name": nombre, "content":
                                      "Bloqueado: el usuario no dijo que hiciera eso. No lo inventes."})
                     continue
-                print(f"  [herramienta] {nombre} {json.dumps(args, ensure_ascii=False)}")
+                self._avisar("herramienta", f"{nombre} {json.dumps(args, ensure_ascii=False)}")
                 try:
                     resultado = herramientas.ejecutar(nombre, args)
                 except Exception as e:
                     resultado = f"Error: {e}. Revisa los argumentos e intenta de nuevo."
                 mensajes.append({"role": "tool", "content": resultado, "tool_name": nombre})
-        else:
-            print("\nMecaBot: Me hice bolas con esa pregunta. Intenta decirla mas sencilla.\n")
+
+        self.ultima_respuesta = final
+        memoria.guardar_mensaje(self.conversacion_id, "mecabot", final, self.pasos)
+        return final
+
+
+def modo_ollama(herramientas, definiciones: list[dict], instrucciones: str) -> None:
+    """Modo terminal: escribes en CMD y el agente contesta."""
+    revisar_ollama()
+    agente = AgenteOllama(herramientas, definiciones, instrucciones)
+
+    print(f"Cerebro: Ollama ({MODELO}) en tu computadora.")
+    print("Escribe tu pregunta (o 'salir'). Ejemplos:")
+    print("  - tengo un Nissan Versa 2018 con 85,000 km, escanea mi carro y dime que tiene")
+    print("  - cuanto cuestan las bujias y donde estan mas baratas?")
+    print("  - me toca cambio de aceite?\n")
+
+    while True:
+        try:
+            texto = input("Tu: ").strip().lstrip("﻿")
+        except (EOFError, KeyboardInterrupt):
+            break
+        if texto.lower() in ("salir", "exit", "q"):
+            break
+        if texto:
+            print(f"\nMecaBot: {agente.responder(texto)}\n")

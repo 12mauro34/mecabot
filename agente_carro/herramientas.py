@@ -37,11 +37,19 @@ def pieza_mencionada(texto: str) -> str | None:
     return None
 
 
+def confirmar_en_terminal(titulo: str, detalle: str) -> bool:
+    """Humano en el ciclo (modo terminal): pregunta s/n antes de comprar o agendar."""
+    print(f"\n  [?] {titulo}\n      {detalle}")
+    return input("      Confirmas? (s/n): ").strip().lower() in ("s", "si", "sí", "y", "yes")
+
+
 class Herramientas:
     def __init__(self, escaner: EscanerSimulado, memoria: Memoria):
         self.escaner = escaner
         self.memoria = memoria
         self.usadas_en_turno: list[tuple[str, dict]] = []  # para el doble chequeo
+        # Quien confirma compras y citas: la terminal (s/n) o la interfaz web (botones Si / No)
+        self.confirmar = confirmar_en_terminal
 
     def nuevo_turno(self) -> None:
         self.usadas_en_turno = []
@@ -134,10 +142,8 @@ class Herramientas:
 
     def agendar_cita(self, taller_id: str, fecha_hora: str, motivo: str) -> dict:
         """Agenda la cita por la API. Siempre pide confirmacion al humano antes."""
-        print(f"\n  [?] El agente quiere agendar una cita en el taller {taller_id} el {fecha_hora}"
-              f"\n      Motivo: {motivo}")
-        respuesta = input("      Confirmas la cita? (s/n): ").strip().lower()
-        if respuesta not in ("s", "si", "y", "yes"):
+        if not self.confirmar(f"El agente quiere agendar una cita en el taller {taller_id} el {fecha_hora}",
+                              f"Motivo: {motivo}"):
             return {"ok": False, "cancelado_por_usuario": True}
         try:
             cita = tiendas.crear_cita_api(taller_id, fecha_hora, motivo)
@@ -269,10 +275,8 @@ class Herramientas:
                     "vendedores": [p["vendedor"] for p in locales]}
 
         # Humano en el ciclo: el agente NO compra sin permiso.
-        print(f"\n  [?] El agente quiere comprar: {opcion['pieza']} - {opcion['marca']}"
-              f" de {opcion['vendedor']} por ${opcion['precio_mxn']:,} MXN ({opcion['envio']})")
-        respuesta = input("      Confirmas la compra? (s/n): ").strip().lower()
-        if respuesta not in ("s", "si", "y", "yes"):
+        if not self.confirmar(f"El agente quiere comprar: {opcion['pieza']} - {opcion['marca']}",
+                              f"{opcion['vendedor']} por ${opcion['precio_mxn']:,} MXN ({opcion['envio']})"):
             return {"ok": False, "cancelado_por_usuario": True}
 
         pedido = tiendas.pedir_tienda_local(opcion["sku"])  # POST /api/pedidos

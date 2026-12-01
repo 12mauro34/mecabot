@@ -56,9 +56,16 @@ def pieza_en_ingles(pieza: str) -> str:
     return pieza
 
 
+# Quien recibe los avisos de las APIs: la terminal (print) o la interfaz web
+avisar = None
+
+
 def _log(mensaje: str) -> None:
-    """Muestra en la terminal cada llamada a una API (para ver que hace el agente por dentro)."""
-    print(f"  [API] {mensaje}")
+    """Avisa cada llamada a una API (para ver que hace el agente por dentro)."""
+    if avisar:
+        avisar(mensaje)
+    else:
+        print(f"  [API] {mensaje}")
 
 
 def _detalle_error(e: requests.RequestException) -> str:
