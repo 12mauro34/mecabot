@@ -26,7 +26,11 @@
 
 ## Demo
 
- **Video de demostración:**
+**Video de demostración:** https://youtu.be/bWTZLmNxDMc
+
+<a href="https://youtu.be/bWTZLmNxDMc"><img src="https://img.youtube.com/vi/bWTZLmNxDMc/hqdefault.jpg" alt="Ver el video de MecaBot en YouTube" width="640"></a>
+
+En el video: diagnóstico con el escáner → ¿puedo seguir manejando? → taller recomendado y cita → precios en RefaccionesMX y eBay → compra con confirmación (y cancelación) → memoria del carro → varios carros en el garaje → dudas del cliente.
 
 ---
 
