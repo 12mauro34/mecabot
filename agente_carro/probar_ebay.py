@@ -48,7 +48,7 @@ def main() -> None:
         print(f"     ${item['precio_usd']} USD  (~${item['precio_mxn_aprox']} MXN)  {item['url']}")
     if not resultado["resultados"]:
         print("   eBay respondio bien pero sin resultados para esa busqueda.")
-    print("\nListo: eBay funciona. Ahora corre: python agente.py --escenario electrico")
+    print("\nListo: eBay funciona. Ahora corre: python web.py --escenario electrico")
 
 
 if __name__ == "__main__":
